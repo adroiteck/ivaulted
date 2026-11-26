@@ -25,4 +25,12 @@
 - Renamed `apps/iVault` → `apps/iVaulted`, target/product/App struct → iVaulted,
   bundle id → `com.ivaulted.app`. Regenerated with XcodeGen.
 - Earlier entry above refers to the previous name "iVault" (kept for history).
-- Build still pending Xcode install.
+- Build was pending Xcode install (resolved in next entry).
+
+## 2026-11-26 — first successful build
+
+- Owner installed Xcode 27.2 (27B52); active developer dir `/Applications/Xcode.app/Contents/Developer`.
+- `xcodegen generate` + `xcodebuild -scheme iVaulted -configuration Debug CODE_SIGNING_ALLOWED=NO build`:
+  **BUILD SUCCEEDED** (no compiler warnings; one benign AppIntents metadata notice).
+- Output `iVaulted.app`: arm64, bundle id `com.ivaulted.app`, LSMinimumSystemVersion 26.0, SDK macosx27.2.
+- Launched the app; process started and quit cleanly.
