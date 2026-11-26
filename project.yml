@@ -1,0 +1,27 @@
+name: iVault
+options:
+  bundleIdPrefix: com.ivault
+  deploymentTarget:
+    macOS: "26.0"
+  createIntermediateGroups: true
+settings:
+  base:
+    SWIFT_VERSION: "6.0"
+    MARKETING_VERSION: "0.1.0"
+    CURRENT_PROJECT_VERSION: "1"
+targets:
+  iVault:
+    type: application
+    platform: macOS
+    sources:
+      - Sources/iVault
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ivault.app
+        PRODUCT_NAME: iVault
+        GENERATE_INFOPLIST_FILE: YES
+        INFOPLIST_KEY_CFBundleDisplayName: iVault
+        INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
+        ENABLE_HARDENED_RUNTIME: YES
+        ENABLE_APP_SANDBOX: YES
+        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
