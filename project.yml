@@ -1,6 +1,6 @@
-name: iVault
+name: iVaulted
 options:
-  bundleIdPrefix: com.ivault
+  bundleIdPrefix: com.ivaulted
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
@@ -10,17 +10,17 @@ settings:
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
 targets:
-  iVault:
+  iVaulted:
     type: application
     platform: macOS
     sources:
-      - Sources/iVault
+      - Sources/iVaulted
     settings:
       base:
-        PRODUCT_BUNDLE_IDENTIFIER: com.ivault.app
-        PRODUCT_NAME: iVault
+        PRODUCT_BUNDLE_IDENTIFIER: com.ivaulted.app
+        PRODUCT_NAME: iVaulted
         GENERATE_INFOPLIST_FILE: YES
-        INFOPLIST_KEY_CFBundleDisplayName: iVault
+        INFOPLIST_KEY_CFBundleDisplayName: iVaulted
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
         ENABLE_HARDENED_RUNTIME: YES
         ENABLE_APP_SANDBOX: YES

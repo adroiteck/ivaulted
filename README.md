@@ -1,8 +1,8 @@
-# iVault
+# iVaulted
 
 A native macOS password manager for HashiCorp Vault.
 
-iVault is a SwiftUI app that puts a 1Password-style interface on top of a
+iVaulted is a SwiftUI app that puts a 1Password-style interface on top of a
 HashiCorp Vault server: browse, search, copy and edit the secrets you already
 keep in Vault, without the CLI or the web UI.
 
@@ -18,14 +18,14 @@ keep in Vault, without the CLI or the web UI.
 
 ```bash
 xcodegen generate
-xcodebuild -project iVault.xcodeproj -scheme iVault -configuration Debug CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project iVaulted.xcodeproj -scheme iVaulted -configuration Debug CODE_SIGNING_ALLOWED=NO build
 ```
 
-`iVault.xcodeproj` is generated from `project.yml` and is not committed.
+`iVaulted.xcodeproj` is generated from `project.yml` and is not committed.
 
 ## Trademarks
 
-iVault is an independent open source project. It is **not affiliated with,
+iVaulted is an independent open source project. It is **not affiliated with,
 endorsed by, or sponsored by HashiCorp**. It is compatible with HashiCorp Vault.
 "HashiCorp" and "Vault" are trademarks of HashiCorp, Inc.
 

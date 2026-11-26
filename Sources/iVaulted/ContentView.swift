@@ -19,7 +19,7 @@ struct ContentView: View {
                 Label(item.name, systemImage: "key")
                     .tag(item)
             }
-            .navigationTitle("iVault")
+            .navigationTitle("iVaulted")
         } detail: {
             if let selection {
                 VStack(alignment: .leading, spacing: 8) {

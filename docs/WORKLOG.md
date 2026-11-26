@@ -16,3 +16,13 @@
   directory is Command Line Tools. A `swiftc` compile with the CLT SDK also fails:
   `@State`/`#Preview` macro plugins ship only with Xcode.
 - GitHub repo: **not created yet** — waiting on a verified build and owner confirmation.
+
+## 2026-11-26 — rename to iVaulted, publish
+
+- Owner decisions: name **iVaulted** (repo `ivaulted`), location `apps/` approved,
+  GitHub owner `adroiteck` approved, owner will install Xcode.
+- Name check: `gh search repos ivaulted` returned no results; `adroiteck/ivaulted` was free.
+- Renamed `apps/iVault` → `apps/iVaulted`, target/product/App struct → iVaulted,
+  bundle id → `com.ivaulted.app`. Regenerated with XcodeGen.
+- Earlier entry above refers to the previous name "iVault" (kept for history).
+- Build still pending Xcode install.

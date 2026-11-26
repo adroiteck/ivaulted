@@ -1,7 +1,7 @@
 import SwiftUI
 
 @main
-struct iVaultApp: App {
+struct iVaultedApp: App {
     var body: some Scene {
         WindowGroup {
             ContentView()
