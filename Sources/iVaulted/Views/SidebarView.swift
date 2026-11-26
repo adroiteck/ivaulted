@@ -1,0 +1,69 @@
+import SwiftUI
+import VaultKit
+
+/// KV mounts with their folders, loaded lazily as they are expanded.
+struct SidebarView: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        List(selection: $model.selectedFolder) {
+            if model.phase == .signedIn {
+                Section {
+                    ForEach(model.mounts) { mount in
+                        FolderRow(folder: FolderRef(mount: mount, path: ""), systemImage: "cylinder.split.1x2")
+                    }
+                } header: {
+                    Text("Secrets Engines")
+                } footer: {
+                    if model.usingFallbackMount {
+                        Text("Your token cannot list mounts, so the default secret/ mount is shown.")
+                            .font(.caption)
+                            .foregroundStyle(.secondary)
+                    }
+                }
+            }
+        }
+        .listStyle(.sidebar)
+        .navigationTitle(model.activeServer?.displayName ?? "iVaulted")
+        .overlay {
+            if model.phase == .signedIn && model.mounts.isEmpty {
+                ContentUnavailableView("No KV Mounts", systemImage: "tray",
+                                       description: Text("No key/value secrets engines are visible to this token."))
+            }
+        }
+    }
+}
+
+private struct FolderRow: View {
+    @Environment(AppModel.self) private var model
+    let folder: FolderRef
+    var systemImage = "folder"
+    @State private var isExpanded = false
+
+    var body: some View {
+        let children = model.subfolders(of: folder)
+        if let children, children.isEmpty {
+            label
+        } else {
+            DisclosureGroup(isExpanded: $isExpanded) {
+                ForEach(children ?? [], id: \.self) { child in
+                    FolderRow(folder: child)
+                }
+            } label: {
+                label
+            }
+            .onChange(of: isExpanded) { _, expanded in
+                if expanded && children == nil {
+                    Task { await model.loadListing(folder) }
+                }
+            }
+        }
+    }
+
+    private var label: some View {
+        Label(folder.name, systemImage: systemImage)
+            .tag(folder)
+            .help(folder.mount.path + folder.path)
+    }
+}

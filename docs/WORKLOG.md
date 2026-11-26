@@ -34,3 +34,29 @@
   **BUILD SUCCEEDED** (no compiler warnings; one benign AppIntents metadata notice).
 - Output `iVaulted.app`: arm64, bundle id `com.ivaulted.app`, LSMinimumSystemVersion 26.0, SDK macosx27.2.
 - Launched the app; process started and quit cleanly.
+
+## 2026-11-26 — Vault sign-in and KV browsing
+
+- Server check (no credentials) against the dev Vault: reachable, initialized, unsealed, v1.19.5.
+  Its TLS certificate chains to a private CA that macOS does not trust by default, so the app
+  gained per-server custom CA support. KV mounts cannot be discovered without a token.
+- Built `VaultKit` framework: `VaultClient` (health, userpass login, the lookup-self endpoint,
+  `sys/internal/ui/mounts`, KV v1/v2 list + read), `KeychainStore` (service com.ivaulted.app),
+  `ServerStore` (multi-server list in UserDefaults, no credentials), per-server custom CA trust
+  (`Certificates`, `CustomCATrustDelegate`; system roots stay trusted, hostname still checked).
+- App: sign-in sheet (userpass or token, auth mount, CA certificate, Test Connection, Liquid Glass),
+  three-column browser (mounts/folders sidebar with lazy loading, filterable secret list, detail
+  with masked values, reveal, copy with 60 s clipboard clear), sign out clears the Keychain token,
+  falls back to `secret/` if the token cannot list mounts.
+- Signing: ad-hoc so the sandbox entitlements (network client, user-selected read-only) apply.
+- `xcodebuild test`: **24 tests, 0 failures** (23 stubbed unit tests + 1 opt-in live credential-free
+  TLS/health test; it confirmed the dev server verifies with its CA and is rejected without it). `xcodebuild build`: BUILD SUCCEEDED, no warnings.
+- App launched; sign-in sheet shows with the address prefilled. Not signed in (owner's step).
+
+## 2026-11-26 — remove internal hostname
+
+- Owner decision: no internal hostnames in the public repo. The sign-in address now starts
+  empty (placeholder `https://vault.example.com:8200`); the opt-in live test takes its address
+  and CA from `IVAULTED_LIVE_ADDRESS` / `IVAULTED_LIVE_CA_FILE` and skips when unset.
+- Saved server settings on existing installs are untouched (they live in UserDefaults, not git).
+- The hostname remains in earlier commits; history was not rewritten.

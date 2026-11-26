@@ -9,12 +9,33 @@ settings:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
+    # Ad-hoc signing for local builds so entitlements (sandbox) apply. Release signing is TBD.
+    CODE_SIGN_IDENTITY: "-"
+    CODE_SIGN_STYLE: Manual
+    DEVELOPMENT_TEAM: ""
 targets:
+  VaultKit:
+    type: framework
+    platform: macOS
+    sources:
+      - Sources/VaultKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ivaulted.VaultKit
+        GENERATE_INFOPLIST_FILE: YES
   iVaulted:
     type: application
     platform: macOS
     sources:
       - Sources/iVaulted
+    dependencies:
+      - target: VaultKit
+    entitlements:
+      path: Sources/iVaulted/iVaulted.entitlements
+      properties:
+        com.apple.security.app-sandbox: true
+        com.apple.security.network.client: true
+        com.apple.security.files.user-selected.read-only: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ivaulted.app
@@ -22,6 +43,29 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: iVaulted
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        ENABLE_HARDENED_RUNTIME: YES
-        ENABLE_APP_SANDBOX: YES
-        ENABLE_OUTGOING_NETWORK_CONNECTIONS: YES
+        # Hardened runtime is off for ad-hoc dev builds (library validation would reject the
+        # ad-hoc signed VaultKit.framework). Turn on with real Developer ID signing.
+        ENABLE_HARDENED_RUNTIME: NO
+  VaultKitTests:
+    type: bundle.unit-test
+    platform: macOS
+    sources:
+      - Tests/VaultKitTests
+    dependencies:
+      - target: VaultKit
+    settings:
+      base:
+        PRODUCT_BUNDLE_IDENTIFIER: com.ivaulted.VaultKitTests
+        GENERATE_INFOPLIST_FILE: YES
+schemes:
+  iVaulted:
+    build:
+      targets:
+        iVaulted: all
+        VaultKitTests: [test]
+    run:
+      config: Debug
+    test:
+      config: Debug
+      targets:
+        - VaultKitTests

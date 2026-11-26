@@ -6,7 +6,8 @@ iVaulted is a SwiftUI app that puts a 1Password-style interface on top of a
 HashiCorp Vault server: browse, search, copy and edit the secrets you already
 keep in Vault, without the CLI or the web UI.
 
-> **Status:** early scaffold. Nothing talks to Vault yet.
+> **Status:** early development. Sign in (userpass or token), browse KV v1/v2 mounts and folders,
+> reveal and copy secret values. Read-only for now.
 
 ## Requirements
 
@@ -18,10 +19,19 @@ keep in Vault, without the CLI or the web UI.
 
 ```bash
 xcodegen generate
-xcodebuild -project iVaulted.xcodeproj -scheme iVaulted -configuration Debug CODE_SIGNING_ALLOWED=NO build
+xcodebuild -project iVaulted.xcodeproj -scheme iVaulted -destination platform=macOS -derivedDataPath build build
+xcodebuild -project iVaulted.xcodeproj -scheme iVaulted -destination platform=macOS -derivedDataPath build test
+open build/Build/Products/Debug/iVaulted.app
 ```
 
 `iVaulted.xcodeproj` is generated from `project.yml` and is not committed.
+
+## Security notes
+
+- The Vault token is stored in the macOS Keychain; passwords are never stored.
+- Server settings (address, auth mount, username, optional CA certificate) live in UserDefaults.
+- Copied values are cleared from the clipboard after 60 seconds.
+- Servers with a private CA: add the CA certificate under **Advanced** in the sign-in sheet.
 
 ## Trademarks
 
