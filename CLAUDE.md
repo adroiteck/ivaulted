@@ -32,6 +32,9 @@ Live TLS check (no credentials, only `sys/health`):
 - **The dev Vault uses a private CA** that macOS does not trust by default. Either add the CA in
   the sign-in sheet (Advanced → CA certificate) or trust it in the System keychain. This repo is
   public: never commit the CA or internal infrastructure details (hosts, paths, topology).
+- OIDC: loopback listener on localhost 8250, falling back to 8251 (`LoopbackCallbackServer`). The redirect
+  host must be `localhost` — some servers reject `127.0.0.1`. Never use the Vault web UI callback for the app.
+  Tests use random high ports so they never collide with a real `vault login` on 8250.
 - Signing is ad-hoc (`CODE_SIGN_IDENTITY=-`) so the sandbox entitlements apply. Each rebuild changes
   the signature, so macOS may ask once to let iVaulted read its existing Keychain item — choose
   "Always Allow". Hardened runtime is off until real Developer ID signing exists.

@@ -109,3 +109,27 @@ struct KV2Metadata: Decodable {
 struct UserpassLoginBody: Encodable {
     let password: String
 }
+
+struct GitHubLoginBody: Encodable {
+    let token: String
+}
+
+struct OIDCAuthURLBody: Encodable {
+    let role: String
+    let redirectUri: String
+    let clientNonce: String
+
+    enum CodingKeys: String, CodingKey {
+        case role
+        case redirectUri = "redirect_uri"
+        case clientNonce = "client_nonce"
+    }
+}
+
+struct OIDCAuthURLEnvelope: Decodable {
+    let data: OIDCAuthURLData?
+}
+
+struct OIDCAuthURLData: Decodable {
+    let authUrl: String?
+}

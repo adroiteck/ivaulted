@@ -104,16 +104,32 @@ final class AppModel {
         try await makeClient(for: server, token: nil).health()
     }
 
-    /// Signs in with a password (userpass) or a token, then stores the token in the Keychain.
+    /// Signs in with the server's selected method, then stores the token in the Keychain.
+    /// `secret` is the password / personal access token / Vault token; unused for OIDC.
     func signIn(server: ServerConfig, secret: String) async throws {
         let anonymous = try makeClient(for: server, token: nil)
+        let method = server.authMethod
+        let mount = server.mount(for: method)
+        let trimmedSecret = secret.trimmingCharacters(in: .whitespacesAndNewlines)
         let token: String
-        switch server.authMethod {
+        switch method {
+        case .oidc:
+            token = try await OIDCLogin.run(
+                client: anonymous,
+                mount: mount,
+                role: server.oidcRole.trimmingCharacters(in: .whitespaces),
+                openURL: { url in await MainActor.run { NSWorkspace.shared.open(url) } }
+            ).clientToken
         case .userpass:
-            token = try await anonymous.loginUserpass(username: server.username, password: secret,
-                                                      mount: server.authMount).clientToken
+            token = try await anonymous.loginUserpass(username: server.username(for: .userpass), password: secret,
+                                                      mount: mount).clientToken
+        case .ldap:
+            token = try await anonymous.loginLDAP(username: server.username(for: .ldap), password: secret,
+                                                  mount: mount).clientToken
+        case .github:
+            token = try await anonymous.loginGitHub(personalAccessToken: trimmedSecret, mount: mount).clientToken
         case .token:
-            token = secret.trimmingCharacters(in: .whitespacesAndNewlines)
+            token = trimmedSecret
         }
         let client = anonymous.withToken(token)
         let info = try await client.lookupSelf()

@@ -60,3 +60,21 @@
   and CA from `IVAULTED_LIVE_ADDRESS` / `IVAULTED_LIVE_CA_FILE` and skips when unset.
 - Saved server settings on existing installs are untouched (they live in UserDefaults, not git).
 - The hostname remains in earlier commits; history was not rewritten.
+
+## 2026-11-26 — sign-in methods and OIDC
+
+- Investigated the dev server's auth (read-only, no token): no auth mounts are listed to
+  unauthenticated clients; the OIDC mount accepts `http://localhost:8250/oidc/callback`
+  (any localhost port) but rejects `127.0.0.1` and custom URL schemes.
+- Sign-in sheet: Liquid Glass method picker — OIDC (default), Userpass, LDAP, GitHub, Token.
+  Each method has its own mount path under Advanced; the last-used method, mounts, usernames and
+  OIDC role are remembered per server (UserDefaults, never secrets). Old saved configs migrate.
+- `VaultClient`: `loginLDAP`, `loginGitHub`, `oidcAuthURL`, `oidcCallback`.
+- OIDC browser flow (`OIDCLogin`, `LoopbackCallbackServer`): loopback-only listener on 8250 → 8251,
+  `auth_url` with a client nonce, browser opened via NSWorkspace, `state` verified before the code
+  is exchanged, confirmation page in the browser, 3-minute timeout, Cancel button. Added the
+  `network.server` entitlement. Codes, states and tokens are never logged.
+- Tests: 43 executed, 0 failures, 1 skipped (env-gated live test). New coverage: each login's
+  request shape, auth_url request, empty auth_url, callback exchange, full flow over a real
+  loopback listener, state mismatch (code not exchanged), provider error, timeout, cancellation,
+  port fallback (simulated and real), loopback-only reachability, settings migration.

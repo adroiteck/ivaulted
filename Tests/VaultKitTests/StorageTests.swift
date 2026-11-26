@@ -25,7 +25,7 @@ final class StorageTests: XCTestCase {
         XCTAssertEqual(store.load(), ServerList())
 
         var list = ServerList()
-        let first = ServerConfig(address: "https://a.example.test:8200", username: "cesar")
+        let first = ServerConfig(address: "https://a.example.test:8200", authMethod: .userpass, usernames: ["userpass": "cesar"])
         let second = ServerConfig(address: "https://b.example.test", authMethod: .token, caCertificatePEM: Self.testCAPEM)
         list.upsertAndActivate(first)
         list.upsertAndActivate(second)

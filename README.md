@@ -6,7 +6,7 @@ iVaulted is a SwiftUI app that puts a 1Password-style interface on top of a
 HashiCorp Vault server: browse, search, copy and edit the secrets you already
 keep in Vault, without the CLI or the web UI.
 
-> **Status:** early development. Sign in (userpass or token), browse KV v1/v2 mounts and folders,
+> **Status:** early development. Sign in (OIDC, userpass, LDAP, GitHub or token), browse KV v1/v2 mounts and folders,
 > reveal and copy secret values. Read-only for now.
 
 ## Requirements
@@ -32,6 +32,9 @@ open build/Build/Products/Debug/iVaulted.app
 - Server settings (address, auth mount, username, optional CA certificate) live in UserDefaults.
 - Copied values are cleared from the clipboard after 60 seconds.
 - Servers with a private CA: add the CA certificate under **Advanced** in the sign-in sheet.
+- OIDC sign-in works like `vault login -method=oidc`: iVaulted listens on `http://localhost:8250/oidc/callback`
+  (8251 if 8250 is busy, loopback only) while you sign in in your browser. The Vault OIDC role must allow
+  that redirect URI (`allowed_redirect_uris`).
 
 ## Trademarks
 

@@ -59,9 +59,55 @@ public struct VaultClient: Sendable {
     /// `POST /v1/auth/<mount>/login/<username>` (userpass).
     public func loginUserpass(username: String, password: String, mount: String = "userpass") async throws -> AuthInfo {
         let mountPath = Self.trimSlashes(mount.isEmpty ? "userpass" : mount)
-        let request = try makeRequest("POST", "auth/\(mountPath)/login/\(Self.encodeSegment(username))",
+        let request = try makeRequest("POST", "auth/\(Self.encodePath(mountPath))/login/\(Self.encodeSegment(username))",
                                       body: UserpassLoginBody(password: password),
                                       authenticated: false, pathIsEncoded: true)
+        let envelope: AuthEnvelope = try await send(request)
+        return envelope.auth
+    }
+
+    /// `POST /v1/auth/<mount>/login/<username>` (LDAP).
+    public func loginLDAP(username: String, password: String, mount: String = "ldap") async throws -> AuthInfo {
+        let mountPath = Self.trimSlashes(mount.isEmpty ? "ldap" : mount)
+        let request = try makeRequest("POST", "auth/\(Self.encodePath(mountPath))/login/\(Self.encodeSegment(username))",
+                                      body: UserpassLoginBody(password: password),
+                                      authenticated: false, pathIsEncoded: true)
+        let envelope: AuthEnvelope = try await send(request)
+        return envelope.auth
+    }
+
+    /// `POST /v1/auth/<mount>/login` with a GitHub personal access token.
+    public func loginGitHub(personalAccessToken: String, mount: String = "github") async throws -> AuthInfo {
+        let mountPath = Self.trimSlashes(mount.isEmpty ? "github" : mount)
+        let request = try makeRequest("POST", "auth/\(mountPath)/login",
+                                      body: GitHubLoginBody(token: personalAccessToken),
+                                      authenticated: false)
+        let envelope: AuthEnvelope = try await send(request)
+        return envelope.auth
+    }
+
+    /// `POST /v1/auth/<mount>/oidc/auth_url`. Returns the identity-provider URL to open in a browser.
+    /// An empty `role` uses the mount's default role.
+    public func oidcAuthURL(mount: String = "oidc", role: String, redirectURI: String, clientNonce: String) async throws -> URL {
+        let mountPath = Self.trimSlashes(mount.isEmpty ? "oidc" : mount)
+        let request = try makeRequest("POST", "auth/\(mountPath)/oidc/auth_url",
+                                      body: OIDCAuthURLBody(role: role, redirectUri: redirectURI, clientNonce: clientNonce),
+                                      authenticated: false)
+        let envelope: OIDCAuthURLEnvelope = try await send(request)
+        guard let raw = envelope.data?.authUrl, !raw.isEmpty, let url = URL(string: raw) else {
+            throw VaultError.oidcRedirectNotAllowed(redirectURI)
+        }
+        return url
+    }
+
+    /// `GET /v1/auth/<mount>/oidc/callback` — exchanges the provider's code for a Vault token.
+    public func oidcCallback(mount: String = "oidc", state: String, code: String, clientNonce: String) async throws -> AuthInfo {
+        let mountPath = Self.trimSlashes(mount.isEmpty ? "oidc" : mount)
+        let request = try makeRequest("GET", "auth/\(mountPath)/oidc/callback", query: [
+            URLQueryItem(name: "state", value: state),
+            URLQueryItem(name: "code", value: code),
+            URLQueryItem(name: "client_nonce", value: clientNonce),
+        ], authenticated: false)
         let envelope: AuthEnvelope = try await send(request)
         return envelope.auth
     }
