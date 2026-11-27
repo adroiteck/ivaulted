@@ -1,0 +1,11 @@
+// Default signing: ad-hoc, so the App Sandbox entitlements apply on local builds.
+// No Team ID is needed. iCloud sync is unavailable in these builds (it needs a Team).
+CODE_SIGN_IDENTITY = -
+CODE_SIGN_STYLE = Manual
+DEVELOPMENT_TEAM =
+IVAULTED_ENTITLEMENTS = Sources/iVaulted/iVaulted.entitlements
+// Off for ad-hoc builds: library validation would reject the ad-hoc signed VaultKit.framework.
+IVAULTED_HARDENED_RUNTIME = NO
+
+// Optional, git-ignored override (Team signing + iCloud). See Local.xcconfig.example.
+#include? "Local.xcconfig"

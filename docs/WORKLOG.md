@@ -136,3 +136,19 @@
 - Settings window (⌘,): save mount/folder, Recycle Bin retention, require unlock, auto-lock time,
   lock on sleep, clipboard clear time, menu bar icon, quick search shortcut, generator defaults.
 - Tests: 76 executed, 0 failures, 1 skipped (env-gated live test).
+
+## 2026-11-27 — Step 2, phase 5: iCloud sync of settings and server profiles
+
+- `SettingsSync` (last-writer-wins per document, ties go to the remote copy) syncs two documents
+  through iCloud key-value storage: settings and server profiles. The active server stays per Mac.
+  Never synced: tokens, passwords, secret values (tests pin the exact field lists that may be written).
+- iCloud key-value storage needs the `com.apple.developer.ubiquity-kvstore-identifier` entitlement,
+  which requires a Team ID and provisioning profile; ad-hoc builds claiming it are killed at launch.
+  So the default build does not claim it, and the app checks at runtime whether it is entitled
+  (`SecTaskCopyValueForEntitlement`) and signed in to iCloud; Settings ▸ Sync shows the status.
+- Signing moved to `Config/Signing.xcconfig` (ad-hoc default). An optional git-ignored
+  `Config/Local.xcconfig` (see `.example`) switches to Team signing, hardened runtime and
+  `iVaulted-iCloud.entitlements`. Verified with `-showBuildSettings` using a temporary override
+  (removed afterwards); the default ad-hoc build's entitlements are unchanged.
+- Tests: 82 executed, 0 failures, 1 skipped (env-gated live test). Sync tested with an in-memory store
+  shared by two simulated Macs. Real iCloud sync is untested until the app is Team-signed.

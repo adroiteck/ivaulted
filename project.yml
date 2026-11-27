@@ -4,15 +4,16 @@ options:
   deploymentTarget:
     macOS: "26.0"
   createIntermediateGroups: true
+# Signing lives in Config/Signing.xcconfig (ad-hoc by default). An optional, git-ignored
+# Config/Local.xcconfig can switch to Team signing with iCloud: see Config/Local.xcconfig.example.
+configFiles:
+  Debug: Config/Signing.xcconfig
+  Release: Config/Signing.xcconfig
 settings:
   base:
     SWIFT_VERSION: "6.0"
     MARKETING_VERSION: "0.1.0"
     CURRENT_PROJECT_VERSION: "1"
-    # Ad-hoc signing for local builds so entitlements (sandbox) apply. Release signing is TBD.
-    CODE_SIGN_IDENTITY: "-"
-    CODE_SIGN_STYLE: Manual
-    DEVELOPMENT_TEAM: ""
 targets:
   VaultKit:
     type: framework
@@ -30,13 +31,6 @@ targets:
       - Sources/iVaulted
     dependencies:
       - target: VaultKit
-    entitlements:
-      path: Sources/iVaulted/iVaulted.entitlements
-      properties:
-        com.apple.security.app-sandbox: true
-        com.apple.security.network.client: true
-        com.apple.security.network.server: true
-        com.apple.security.files.user-selected.read-only: true
     settings:
       base:
         PRODUCT_BUNDLE_IDENTIFIER: com.ivaulted.app
@@ -44,9 +38,9 @@ targets:
         GENERATE_INFOPLIST_FILE: YES
         INFOPLIST_KEY_CFBundleDisplayName: iVaulted
         INFOPLIST_KEY_LSApplicationCategoryType: public.app-category.productivity
-        # Hardened runtime is off for ad-hoc dev builds (library validation would reject the
-        # ad-hoc signed VaultKit.framework). Turn on with real Developer ID signing.
-        ENABLE_HARDENED_RUNTIME: NO
+        # Both come from Config/Signing.xcconfig (or Config/Local.xcconfig).
+        CODE_SIGN_ENTITLEMENTS: $(IVAULTED_ENTITLEMENTS)
+        ENABLE_HARDENED_RUNTIME: $(IVAULTED_HARDENED_RUNTIME)
   VaultKitTests:
     type: bundle.unit-test
     platform: macOS

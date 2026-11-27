@@ -25,7 +25,8 @@ xcodebuild -project iVaulted.xcodeproj -scheme iVaulted -destination platform=ma
 open build/Build/Products/Debug/iVaulted.app
 ```
 
-`iVaulted.xcodeproj` is generated from `project.yml` and is not committed.
+`iVaulted.xcodeproj` is generated from `project.yml` and is not committed. Signing settings live in
+`Config/Signing.xcconfig`.
 
 ## Security notes
 
@@ -36,6 +37,18 @@ open build/Build/Products/Debug/iVaulted.app
 - OIDC sign-in works like `vault login -method=oidc`: iVaulted listens on `http://localhost:8250/oidc/callback`
   (8251 if 8250 is busy, loopback only) while you sign in in your browser. The Vault OIDC role must allow
   that redirect URI (`allowed_redirect_uris`).
+
+## iCloud sync (optional)
+
+iVaulted can sync its settings and server profiles (never tokens or secrets) through iCloud
+key-value storage. Apple only allows this for apps signed with a Developer Team, so the default
+ad-hoc build shows sync as unavailable. To enable it:
+
+1. In your Apple Developer account, create an App ID for `com.ivaulted.app` (or your own bundle ID)
+   with the **iCloud** capability (key-value storage).
+2. `cp Config/Local.xcconfig.example Config/Local.xcconfig` and put your Team ID in it
+   (`Local.xcconfig` is git-ignored).
+3. `xcodegen generate`, open the project in Xcode once so it creates the provisioning profile, then build.
 
 ## Trademarks
 

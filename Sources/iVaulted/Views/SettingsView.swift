@@ -9,6 +9,7 @@ struct SettingsView: View {
             Tab("Security", systemImage: "lock.shield") { SecuritySettings() }
             Tab("Quick Search", systemImage: "magnifyingglass") { QuickSearchSettings() }
             Tab("Generator", systemImage: "wand.and.sparkles") { GeneratorView().padding(.top, 4) }
+            Tab("Sync", systemImage: "icloud") { SyncSettings() }
         }
         .frame(width: 520)
         .scenePadding()
@@ -161,5 +162,31 @@ private struct ShortcutRecorder: View {
         recording = false
         if let monitor { NSEvent.removeMonitor(monitor) }
         monitor = nil
+    }
+}
+
+private struct SyncSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        Form {
+            Section("iCloud") {
+                LabeledContent("Status") {
+                    Label(model.sync.availability == .available ? "On" : "Off",
+                          systemImage: model.sync.availability == .available ? "checkmark.icloud" : "icloud.slash")
+                        .foregroundStyle(model.sync.availability == .available ? .green : .secondary)
+                }
+                Text(model.sync.availability.message)
+                    .font(.callout)
+                    .foregroundStyle(.secondary)
+            }
+            Section("What syncs") {
+                Label("Settings (storage location, lock, clipboard, quick search, generator)", systemImage: "gearshape")
+                Label("Server profiles (address, sign-in method and mounts, usernames, CA certificate)", systemImage: "server.rack")
+                Label("Never: Vault tokens, passwords or any secret values", systemImage: "lock.slash")
+                    .foregroundStyle(.secondary)
+            }
+        }
+        .formStyle(.grouped)
     }
 }

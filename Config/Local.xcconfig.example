@@ -1,0 +1,8 @@
+// Copy to Config/Local.xcconfig (git-ignored), fill in your Team ID, then run `xcodegen generate`.
+// Requires an Apple Developer account with an App ID for PRODUCT_BUNDLE_IDENTIFIER that has the
+// iCloud capability (key-value storage) enabled. Xcode creates the provisioning profile automatically.
+DEVELOPMENT_TEAM = YOUR_TEAM_ID
+CODE_SIGN_IDENTITY = Apple Development
+CODE_SIGN_STYLE = Automatic
+IVAULTED_ENTITLEMENTS = Sources/iVaulted/iVaulted-iCloud.entitlements
+IVAULTED_HARDENED_RUNTIME = YES

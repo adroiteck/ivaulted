@@ -55,12 +55,17 @@ final class AppModel {
         didSet {
             guard settings != oldValue else { return }
             settingsStore.save(settings)
+            if !applyingRemoteSync { sync.noteLocalSettingsChange(settings) }
             if settings.quickSearchShortcut != oldValue.quickSearchShortcut
                 || settings.quickSearchEnabled != oldValue.quickSearchEnabled {
                 updateHotKey()
             }
         }
     }
+
+    /// iCloud key-value sync of settings and server profiles (no secrets), when this build allows it.
+    let sync = SyncController()
+    private var applyingRemoteSync = false
 
     /// Why the quick search shortcut could not be registered, if it could not.
     private(set) var hotKeyError: String?
@@ -137,6 +142,24 @@ final class AppModel {
         hotKey = GlobalHotKey()
         quickSearch = QuickSearchController(model: self)
         updateHotKey()
+        sync.start(currentSettings: { [unowned self] in settings },
+                   currentServers: { [unowned self] in servers.servers },
+                   apply: { [weak self] settings, servers in self?.applyRemote(settings: settings, servers: servers) })
+    }
+
+    /// Applies newer settings / server profiles from another Mac. The active server stays this Mac's choice.
+    private func applyRemote(settings remoteSettings: AppSettings?, servers remoteServers: [ServerConfig]?) {
+        applyingRemoteSync = true
+        defer { applyingRemoteSync = false }
+        if let remoteSettings { settings = remoteSettings }
+        if let remoteServers {
+            var merged = remoteServers
+            if let active = activeServer, !merged.contains(where: { $0.id == active.id }) {
+                merged.append(active)
+            }
+            servers = ServerList(servers: merged, activeID: servers.activeID)
+            store.save(servers)
+        }
     }
 
     private func updateHotKey() {
@@ -244,6 +267,7 @@ final class AppModel {
         try keychain.saveToken(token, account: server.keychainAccount)
         servers.upsertAndActivate(server)
         store.save(servers)
+        sync.noteLocalServersChange(servers.servers)
         await finishSignIn(client: client, identity: info)
     }
 

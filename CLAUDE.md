@@ -35,6 +35,9 @@ Live TLS check (no credentials, only `sys/health`):
 - OIDC: loopback listener on localhost 8250, falling back to 8251 (`LoopbackCallbackServer`). The redirect
   host must be `localhost` — some servers reject `127.0.0.1`. Never use the Vault web UI callback for the app.
   Tests use random high ports so they never collide with a real `vault login` on 8250.
+- Signing lives in `Config/Signing.xcconfig` (not project.yml: target settings would override it). The optional
+  git-ignored `Config/Local.xcconfig` switches to Team signing + `iVaulted-iCloud.entitlements`. Never add the
+  iCloud entitlement to `iVaulted.entitlements`: ad-hoc builds claiming it are killed at launch (a test guards this).
 - Signing is ad-hoc (`CODE_SIGN_IDENTITY=-`) so the sandbox entitlements apply. Each rebuild changes
   the signature, so macOS may ask once to let iVaulted read its existing Keychain item — choose
   "Always Allow". Hardened runtime is off until real Developer ID signing exists.
