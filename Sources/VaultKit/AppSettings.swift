@@ -17,6 +17,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
     public var quickSearchEnabled: Bool = true
     public var quickSearchShortcut: KeyShortcut = .defaultQuickSearch
     public var showMenuBarIcon: Bool = true
+    public var generator: GeneratorOptions = .init()
 
     public init() {}
 
@@ -34,6 +35,7 @@ public struct AppSettings: Codable, Sendable, Equatable {
         quickSearchEnabled = try c.decodeIfPresent(Bool.self, forKey: .quickSearchEnabled) ?? defaults.quickSearchEnabled
         quickSearchShortcut = try c.decodeIfPresent(KeyShortcut.self, forKey: .quickSearchShortcut) ?? defaults.quickSearchShortcut
         showMenuBarIcon = try c.decodeIfPresent(Bool.self, forKey: .showMenuBarIcon) ?? defaults.showMenuBarIcon
+        generator = try c.decodeIfPresent(GeneratorOptions.self, forKey: .generator) ?? defaults.generator
     }
 
     /// `saveMount` normalized to end with `/`.

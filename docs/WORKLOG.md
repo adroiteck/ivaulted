@@ -97,3 +97,14 @@
 - Tests: 58 executed, 0 failures, 1 skipped (env-gated live test). The lifecycle runs against an
   in-memory KV v2 fake in both custom_metadata modes. No live writes: the owner's session token
   was not used.
+
+## 2026-11-27 — Step 2, phase 2: password generator
+
+- `PasswordGenerator`: passwords (8–64, numbers / symbols / avoid look-alikes; at least one of each
+  enabled class, shuffled) and passphrases (3–10 words, separator, capitalize, add a number) from
+  `SystemRandomNumberGenerator`. Own 1,959-word list (MIT), checked by tests.
+- Strength: exact entropy for generated values; an estimate for typed passwords (character pool,
+  discounted for repeats/sequences, common passwords rated very weak).
+- UI: generator popover on password fields in the editor ("Use This Password"), strength meter under
+  them, and a standalone window (View ▸ Password Generator…, ⇧⌘G). Options persist in settings.
+- Tests: 68 executed, 0 failures, 1 skipped (env-gated live test).

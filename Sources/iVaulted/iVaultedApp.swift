@@ -11,12 +11,28 @@ struct iVaultedApp: App {
                 .frame(minWidth: 900, minHeight: 560)
                 .task { await model.restore() }
         }
+        Window("Password Generator", id: "generator") {
+            GeneratorView()
+                .environment(model)
+        }
+        .windowResizability(.contentSize)
         .commands {
             CommandGroup(after: .toolbar) {
+                GeneratorMenuButton()
+                Divider()
                 Button("Refresh") { Task { await model.refresh() } }
                     .keyboardShortcut("r")
                     .disabled(model.phase != .signedIn)
             }
         }
+    }
+}
+
+private struct GeneratorMenuButton: View {
+    @Environment(\.openWindow) private var openWindow
+
+    var body: some View {
+        Button("Password Generator…") { openWindow(id: "generator") }
+            .keyboardShortcut("g", modifiers: [.command, .shift])
     }
 }

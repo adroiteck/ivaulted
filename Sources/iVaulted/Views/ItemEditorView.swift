@@ -119,8 +119,10 @@ struct ItemEditorView: View {
                     .frame(minHeight: 60, maxHeight: 160)
                     .scrollContentBackground(.hidden)
             }
-        case .secret, .password:
+        case .secret:
             RevealableField(label: spec.label, text: binding)
+        case .password:
+            PasswordFieldEditor(label: spec.label, text: binding)
         case .secretMultiline:
             RevealableField(label: spec.label, text: binding, multiline: true)
         }
@@ -171,6 +173,37 @@ struct ItemEditorView: View {
             errorText = "This item was changed elsewhere since you opened it. Close and reopen it, then edit again."
         } catch {
             errorText = error.localizedDescription
+        }
+    }
+}
+
+/// Password field with reveal, a generator popover and a strength meter.
+private struct PasswordFieldEditor: View {
+    let label: String
+    @Binding var text: String
+    @State private var showGenerator = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack {
+                RevealableField(label: label, text: $text)
+                Button {
+                    showGenerator = true
+                } label: {
+                    Image(systemName: "wand.and.sparkles")
+                }
+                .buttonStyle(.borderless)
+                .help("Generate a password")
+                .popover(isPresented: $showGenerator, arrowEdge: .trailing) {
+                    GeneratorView { generated in
+                        text = generated
+                        showGenerator = false
+                    }
+                }
+            }
+            if !text.isEmpty {
+                StrengthMeter(bits: PasswordStrength.estimateBits(text))
+            }
         }
     }
 }
