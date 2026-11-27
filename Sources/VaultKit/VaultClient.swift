@@ -151,9 +151,10 @@ public struct VaultClient: Sendable {
         }
     }
 
-    /// Reads the latest version of a secret.
-    public func read(mount: KVMount, path: String) async throws -> Secret {
-        let request = try makeRequest("GET", Self.readPath(mount: mount, path: path))
+    /// Reads a secret: the latest version, or `version` (KV v2 only).
+    public func read(mount: KVMount, path: String, version: Int? = nil) async throws -> Secret {
+        let query = (mount.version == 2 ? version : nil).map { [URLQueryItem(name: "version", value: String($0))] } ?? []
+        let request = try makeRequest("GET", Self.readPath(mount: mount, path: path), query: query)
         if mount.version == 2 {
             let envelope: DataEnvelope<KV2ReadData> = try await send(request)
             let metadata = envelope.data.metadata
@@ -215,6 +216,24 @@ public struct VaultClient: Sendable {
     }
 
     func send<T: Decodable>(_ request: URLRequest) async throws -> T {
+        let data = try await perform(request)
+        do {
+            let decoder = JSONDecoder()
+            decoder.keyDecodingStrategy = .convertFromSnakeCase
+            return try decoder.decode(T.self, from: data)
+        } catch {
+            // Do not include the body: it may contain secret values.
+            throw VaultError.decoding(String(describing: T.self))
+        }
+    }
+
+    /// For endpoints that answer 204 No Content.
+    func sendVoid(_ request: URLRequest) async throws {
+        _ = try await perform(request)
+    }
+
+    /// Transport + status mapping; returns the body of a 2xx response.
+    private func perform(_ request: URLRequest) async throws -> Data {
         let data: Data
         let response: URLResponse
         do {
@@ -244,14 +263,7 @@ public struct VaultClient: Sendable {
             default: throw VaultError.http(status: http.statusCode, messages: messages)
             }
         }
-        do {
-            let decoder = JSONDecoder()
-            decoder.keyDecodingStrategy = .convertFromSnakeCase
-            return try decoder.decode(T.self, from: data)
-        } catch {
-            // Do not include the body: it may contain secret values.
-            throw VaultError.decoding(String(describing: T.self))
-        }
+        return data
     }
 
     // MARK: - Path helpers

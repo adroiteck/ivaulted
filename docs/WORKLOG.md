@@ -78,3 +78,22 @@
   request shape, auth_url request, empty auth_url, callback exchange, full flow over a real
   loopback listener, state mismatch (code not exchanged), provider error, timeout, cancellation,
   port fallback (simulated and real), loopback-only reachability, settings migration.
+
+## 2026-11-27 — Step 2, phase 1: items, editing, versions, Recycle Bin
+
+- Items live in KV v2 (default `secret/` mount, `logins/` folder; changeable in settings).
+  Type, title and website host are stored in `custom_metadata` (`ivaulted-type`, `ivaulted-title`,
+  `ivaulted-website`), so lists load from metadata without reading secret values. Keys written by
+  other tools are preserved. Secrets without an iVaulted type open in a key/value editor.
+- Types: Login, Secure Note, API Key, Card, SSH Key, Identity, each with its own fields; custom fields allowed.
+- Create (check-and-set 0, never overwrites), edit (check-and-set on the current version, so a
+  concurrent change is reported instead of lost), version history with masked preview and
+  "restore as new version".
+- Recycle Bin: soft delete (metadata `ivaulted-deleted-at` / `ivaulted-deleted-version` written first,
+  then `DELETE data`), restore (undelete), permanent delete (`DELETE metadata`, separate confirmation),
+  automatic pruning after 30 days (only items iVaulted deleted). "Not deleted" is an empty value, which
+  works whether Vault replaces or merges `custom_metadata` on POST (the docs do not say).
+- Copying marks the pasteboard entry as concealed so clipboard managers skip it.
+- Tests: 58 executed, 0 failures, 1 skipped (env-gated live test). The lifecycle runs against an
+  in-memory KV v2 fake in both custom_metadata modes. No live writes: the owner's session token
+  was not used.

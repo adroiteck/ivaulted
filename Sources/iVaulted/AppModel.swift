@@ -13,11 +13,14 @@ struct FolderRef: Hashable, Sendable {
     }
 }
 
-/// A secret within a folder.
-struct SecretRef: Hashable, Sendable {
-    let folder: FolderRef
-    let key: String
-    var fullPath: String { folder.path + key }
+/// What the sidebar shows.
+enum SidebarItem: Hashable {
+    /// Every item in the save folder that is not in the Recycle Bin.
+    case allItems
+    case type(ItemType)
+    case recycleBin
+    /// Any folder of any KV mount.
+    case folder(FolderRef)
 }
 
 @MainActor
@@ -37,23 +40,32 @@ final class AppModel {
     private(set) var mounts: [KVMount] = []
     /// True when mounts could not be listed and the default `secret/` mount is assumed.
     private(set) var usingFallbackMount = false
+    /// Raw key listings (folders end with `/`), for the sidebar tree.
     private(set) var listings: [FolderRef: [String]] = [:]
+    /// Item summaries (metadata only) per folder.
+    private(set) var items: [FolderRef: [ItemSummary]] = [:]
+    private(set) var loadingFolders: Set<FolderRef> = []
+    /// The selected item's data (current version).
     private(set) var secret: Secret?
     private(set) var isLoadingSecret = false
 
-    var selectedFolder: FolderRef? {
+    var settings: AppSettings {
+        didSet { if settings != oldValue { settingsStore.save(settings) } }
+    }
+
+    var sidebarSelection: SidebarItem? = .allItems {
         didSet {
-            guard selectedFolder != oldValue else { return }
-            selectedSecret = nil
-            if let selectedFolder { Task { await loadListing(selectedFolder) } }
+            guard sidebarSelection != oldValue else { return }
+            selectedItemID = nil
+            Task { await loadCurrentFolder() }
         }
     }
 
-    var selectedSecret: SecretRef? {
+    var selectedItemID: ItemSummary.ID? {
         didSet {
-            guard selectedSecret != oldValue else { return }
+            guard selectedItemID != oldValue else { return }
             secret = nil
-            if let selectedSecret { Task { await loadSecret(selectedSecret) } }
+            if let item = selectedItem { Task { await loadSecret(item) } }
         }
     }
 
@@ -61,13 +73,17 @@ final class AppModel {
     var showSignIn = false
 
     private let store: ServerStore
+    private let settingsStore: SettingsStore
     private let keychain: KeychainStore
     private var client: VaultClient?
 
-    init(store: ServerStore = ServerStore(), keychain: KeychainStore = KeychainStore()) {
+    init(store: ServerStore = ServerStore(), settingsStore: SettingsStore = SettingsStore(),
+         keychain: KeychainStore = KeychainStore()) {
         self.store = store
+        self.settingsStore = settingsStore
         self.keychain = keychain
-        self.servers = store.load()
+        servers = store.load()
+        settings = settingsStore.load()
     }
 
     var activeServer: ServerConfig? { servers.active }
@@ -76,6 +92,8 @@ final class AppModel {
     var draftServer: ServerConfig {
         activeServer ?? ServerConfig(address: Self.defaultAddress)
     }
+
+    private var service: ItemService? { client.map(ItemService.init(client:)) }
 
     // MARK: - Session
 
@@ -151,14 +169,22 @@ final class AppModel {
                 errorMessage = error.localizedDescription
             }
         }
-        client = nil
-        identity = nil
-        mounts = []
-        listings = [:]
-        selectedFolder = nil
-        secret = nil
+        clearSession()
         phase = .signedOut
         showSignIn = true
+    }
+
+    /// Forgets everything loaded from Vault (used by sign out and lock).
+    func clearSession(keepClient: Bool = false) {
+        if !keepClient {
+            client = nil
+            identity = nil
+        }
+        mounts = []
+        listings = [:]
+        items = [:]
+        selectedItemID = nil
+        secret = nil
     }
 
     private func finishSignIn(client: VaultClient, identity: TokenInfo) async {
@@ -167,6 +193,7 @@ final class AppModel {
         phase = .signedIn
         showSignIn = false
         await reloadMounts()
+        await pruneRecycleBin()
     }
 
     private func makeClient(for server: ServerConfig, token: String?) throws -> VaultClient {
@@ -174,11 +201,53 @@ final class AppModel {
         return try VaultClient(addressString: server.address, token: token, session: session)
     }
 
-    // MARK: - Browsing
+    // MARK: - Folders
+
+    /// Where new items are saved (from Settings).
+    var saveFolder: FolderRef {
+        let mountPath = settings.normalizedSaveMount
+        let mount = mounts.first { $0.path == mountPath } ?? KVMount(path: mountPath, version: 2)
+        return FolderRef(mount: mount, path: settings.normalizedSaveFolder)
+    }
+
+    /// The folder whose items the list shows for the current sidebar selection.
+    var currentFolder: FolderRef? {
+        switch sidebarSelection {
+        case .allItems, .type, .recycleBin: return saveFolder
+        case .folder(let folder): return folder
+        case nil: return nil
+        }
+    }
+
+    /// Items for the current sidebar selection (unfiltered by search), or `nil` while loading.
+    var currentItems: [ItemSummary]? {
+        guard let folder = currentFolder, let all = items[folder] else { return nil }
+        switch sidebarSelection {
+        case .allItems: return all.filter { !$0.isInRecycleBin }
+        case .type(let type): return all.filter { !$0.isInRecycleBin && $0.type == type }
+        case .recycleBin: return all.filter(\.isInRecycleBin)
+        case .folder: return all
+        case nil: return nil
+        }
+    }
+
+    var selectedItem: ItemSummary? {
+        guard let selectedItemID, let folder = currentFolder else { return nil }
+        return items[folder]?.first { $0.id == selectedItemID }
+    }
+
+    var recycleBinCount: Int {
+        items[saveFolder]?.filter(\.isInRecycleBin).count ?? 0
+    }
+
+    func count(of type: ItemType) -> Int {
+        items[saveFolder]?.filter { !$0.isInRecycleBin && $0.type == type }.count ?? 0
+    }
 
     func reloadMounts() async {
         guard let client else { return }
         listings = [:]
+        items = [:]
         do {
             mounts = try await client.listKVMounts()
             usingFallbackMount = false
@@ -188,16 +257,36 @@ final class AppModel {
         } catch {
             errorMessage = error.localizedDescription
         }
-        if let current = selectedFolder, mounts.contains(current.mount) {
-            await loadListing(current)
-        } else {
-            selectedFolder = mounts.first.map { FolderRef(mount: $0, path: "") }
+        if case .folder(let folder) = sidebarSelection, !mounts.contains(folder.mount) {
+            sidebarSelection = .allItems
         }
+        await loadItems(saveFolder)
+        await loadCurrentFolder()
     }
 
     func refresh() async {
         await reloadMounts()
-        if let selectedSecret { await loadSecret(selectedSecret) }
+        if let item = selectedItem { await loadSecret(item) }
+    }
+
+    func loadCurrentFolder() async {
+        guard let folder = currentFolder else { return }
+        await loadItems(folder)
+    }
+
+    /// Loads item summaries (metadata only) for `folder`.
+    func loadItems(_ folder: FolderRef) async {
+        guard let service, !loadingFolders.contains(folder) else { return }
+        loadingFolders.insert(folder)
+        defer { loadingFolders.remove(folder) }
+        do {
+            let summaries = try await service.summaries(mount: folder.mount, folder: folder.path)
+            items[folder] = summaries.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }
+        } catch is CancellationError {
+        } catch {
+            items[folder] = []
+            errorMessage = error.localizedDescription
+        }
     }
 
     @discardableResult
@@ -224,20 +313,118 @@ final class AppModel {
         }
     }
 
-    func secretKeys(in folder: FolderRef) -> [String]? {
-        listings[folder]?.filter { !$0.hasSuffix("/") }
-    }
-
-    private func loadSecret(_ ref: SecretRef) async {
-        guard let client else { return }
+    private func loadSecret(_ item: ItemSummary) async {
+        guard let service else { return }
+        if item.isCurrentVersionDeleted {
+            secret = nil
+            return
+        }
         isLoadingSecret = true
         defer { isLoadingSecret = false }
         do {
-            let result = try await client.read(mount: ref.folder.mount, path: ref.fullPath)
-            if selectedSecret == ref { secret = result }
+            let result = try await service.read(item)
+            if selectedItemID == item.id { secret = result }
         } catch is CancellationError {
         } catch {
-            if selectedSecret == ref { errorMessage = error.localizedDescription }
+            if selectedItemID == item.id { errorMessage = error.localizedDescription }
+        }
+    }
+
+    // MARK: - Item actions
+
+    private func requireService() throws -> ItemService {
+        guard let service else { throw VaultError.notSignedIn }
+        return service
+    }
+
+    /// Reloads the folders an item lives in and keeps it selected.
+    private func didChange(_ summary: ItemSummary?, in folder: FolderRef) async {
+        await loadItems(folder)
+        if let current = currentFolder, current != folder {
+            await loadItems(current)
+        }
+        if let summary {
+            selectedItemID = nil
+            selectedItemID = summary.id
+        }
+    }
+
+    private func folder(of item: ItemSummary) -> FolderRef {
+        let parent = item.path.split(separator: "/").dropLast().joined(separator: "/")
+        let mount = mounts.first { $0.path == item.mount.path } ?? item.mount
+        return FolderRef(mount: mount, path: parent.isEmpty ? "" : parent + "/")
+    }
+
+    func createItem(_ draft: ItemDraft) async throws {
+        let folder = saveFolder
+        let summary = try await requireService().create(draft, mount: folder.mount, folder: folder.path)
+        if case .folder = sidebarSelection { sidebarSelection = .allItems }
+        if case .recycleBin = sidebarSelection { sidebarSelection = .allItems }
+        await didChange(summary, in: folder)
+        listings[folder] = nil
+    }
+
+    func updateItem(_ item: ItemSummary, with draft: ItemDraft) async throws {
+        let summary = try await requireService().update(item, with: draft)
+        await didChange(summary, in: folder(of: item))
+    }
+
+    func moveToRecycleBin(_ item: ItemSummary) async {
+        do {
+            try await requireService().moveToRecycleBin(item)
+            selectedItemID = nil
+            await didChange(nil, in: folder(of: item))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func restoreFromRecycleBin(_ item: ItemSummary) async {
+        do {
+            try await requireService().restoreFromRecycleBin(item)
+            selectedItemID = nil
+            await didChange(nil, in: folder(of: item))
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func deletePermanently(_ item: ItemSummary) async {
+        do {
+            try await requireService().deletePermanently(item)
+            selectedItemID = nil
+            let folder = folder(of: item)
+            listings[folder] = nil
+            await didChange(nil, in: folder)
+        } catch {
+            errorMessage = error.localizedDescription
+        }
+    }
+
+    func versions(of item: ItemSummary) async throws -> [SecretVersion] {
+        try await requireService().versions(item)
+    }
+
+    func read(_ item: ItemSummary, version: Int) async throws -> Secret {
+        try await requireService().read(item, version: version)
+    }
+
+    func restoreVersion(_ item: ItemSummary, version: Int) async throws {
+        let summary = try await requireService().restoreVersion(item, version: version)
+        await didChange(summary, in: folder(of: item))
+    }
+
+    /// Permanently deletes Recycle Bin items older than the configured retention.
+    func pruneRecycleBin() async {
+        guard let service, settings.recycleBinRetentionDays > 0 else { return }
+        let folder = saveFolder
+        do {
+            let pruned = try await service.pruneRecycleBin(mount: folder.mount, folder: folder.path,
+                                                           olderThanDays: settings.recycleBinRetentionDays)
+            if !pruned.isEmpty { await loadItems(folder) }
+        } catch VaultError.notFound {
+        } catch {
+            // Pruning is best effort; the Recycle Bin still works without it.
         }
     }
 
@@ -245,15 +432,18 @@ final class AppModel {
 
     private var clipboardClearTask: Task<Void, Never>?
 
-    /// Copies a value and clears the clipboard after 60 s if it still holds that value.
+    /// Copies a value and clears the clipboard after the configured delay if it still holds that value.
     func copyToClipboard(_ value: String) {
         let pasteboard = NSPasteboard.general
         pasteboard.clearContents()
         pasteboard.setString(value, forType: .string)
+        // Ask clipboard managers not to keep a history entry of the secret.
+        pasteboard.setString("", forType: NSPasteboard.PasteboardType("org.nspasteboard.ConcealedType"))
         let changeCount = pasteboard.changeCount
+        let delay = max(settings.clipboardClearSeconds, 5)
         clipboardClearTask?.cancel()
         clipboardClearTask = Task {
-            try? await Task.sleep(for: .seconds(60))
+            try? await Task.sleep(for: .seconds(delay))
             guard !Task.isCancelled, NSPasteboard.general.changeCount == changeCount else { return }
             NSPasteboard.general.clearContents()
         }

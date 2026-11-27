@@ -1,14 +1,26 @@
 import SwiftUI
 import VaultKit
 
-/// KV mounts with their folders, loaded lazily as they are expanded.
+/// Items (save folder by type), the Recycle Bin, and every KV mount with lazily loaded folders.
 struct SidebarView: View {
     @Environment(AppModel.self) private var model
 
     var body: some View {
         @Bindable var model = model
-        List(selection: $model.selectedFolder) {
+        List(selection: $model.sidebarSelection) {
             if model.phase == .signedIn {
+                Section("Items") {
+                    Label("All Items", systemImage: "square.grid.2x2")
+                        .tag(SidebarItem.allItems)
+                    ForEach(ItemType.allCases) { type in
+                        Label(type.pluralLabel, systemImage: type.systemImage)
+                            .badge(model.count(of: type))
+                            .tag(SidebarItem.type(type))
+                    }
+                    Label("Recycle Bin", systemImage: "trash")
+                        .badge(model.recycleBinCount)
+                        .tag(SidebarItem.recycleBin)
+                }
                 Section {
                     ForEach(model.mounts) { mount in
                         FolderRow(folder: FolderRef(mount: mount, path: ""), systemImage: "cylinder.split.1x2")
@@ -26,12 +38,6 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .navigationTitle(model.activeServer?.displayName ?? "iVaulted")
-        .overlay {
-            if model.phase == .signedIn && model.mounts.isEmpty {
-                ContentUnavailableView("No KV Mounts", systemImage: "tray",
-                                       description: Text("No key/value secrets engines are visible to this token."))
-            }
-        }
     }
 }
 
@@ -63,7 +69,7 @@ private struct FolderRow: View {
 
     private var label: some View {
         Label(folder.name, systemImage: systemImage)
-            .tag(folder)
+            .tag(SidebarItem.folder(folder))
             .help(folder.mount.path + folder.path)
     }
 }

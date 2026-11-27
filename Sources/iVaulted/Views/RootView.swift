@@ -3,6 +3,7 @@ import VaultKit
 
 struct RootView: View {
     @Environment(AppModel.self) private var model
+    @State private var editorRequest: EditorRequest?
 
     var body: some View {
         @Bindable var model = model
@@ -10,21 +11,25 @@ struct RootView: View {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
         } content: {
-            SecretListView()
-                .navigationSplitViewColumnWidth(min: 220, ideal: 280)
+            ItemListView(editorRequest: $editorRequest)
+                .navigationSplitViewColumnWidth(min: 240, ideal: 300)
         } detail: {
-            if let ref = model.selectedSecret {
-                SecretDetailView(ref: ref)
+            if let item = model.selectedItem {
+                ItemDetailView(item: item, editorRequest: $editorRequest)
+                    .id(item.id)
             } else {
                 ContentUnavailableView(
-                    model.phase == .signedIn ? "No Secret Selected" : "Not Signed In",
+                    model.phase == .signedIn ? "No Item Selected" : "Not Signed In",
                     systemImage: model.phase == .signedIn ? "key" : "lock",
                     description: Text(model.phase == .signedIn
-                                      ? "Choose a secret to see its fields."
-                                      : "Sign in to a Vault server to browse secrets."))
+                                      ? "Choose an item to see its details."
+                                      : "Sign in to a Vault server to see your items."))
             }
         }
         .toolbar { AccountToolbar() }
+        .sheet(item: $editorRequest) { request in
+            ItemEditorView(request: request)
+        }
         .sheet(isPresented: $model.showSignIn) {
             SignInView(initial: model.draftServer)
                 .interactiveDismissDisabled(model.phase != .signedIn)
@@ -44,7 +49,7 @@ private struct AccountToolbar: ToolbarContent {
     @Environment(AppModel.self) private var model
 
     var body: some ToolbarContent {
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItem(placement: .navigation) {
             Button {
                 Task { await model.refresh() }
             } label: {
@@ -52,7 +57,7 @@ private struct AccountToolbar: ToolbarContent {
             }
             .disabled(model.phase != .signedIn)
         }
-        ToolbarItem(placement: .primaryAction) {
+        ToolbarItem(placement: .navigation) {
             if model.phase == .signedIn {
                 Menu {
                     if let server = model.activeServer {
