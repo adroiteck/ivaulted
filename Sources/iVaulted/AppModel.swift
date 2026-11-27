@@ -52,8 +52,20 @@ final class AppModel {
     private(set) var isLoadingSecret = false
 
     var settings: AppSettings {
-        didSet { if settings != oldValue { settingsStore.save(settings) } }
+        didSet {
+            guard settings != oldValue else { return }
+            settingsStore.save(settings)
+            if settings.quickSearchShortcut != oldValue.quickSearchShortcut
+                || settings.quickSearchEnabled != oldValue.quickSearchEnabled {
+                updateHotKey()
+            }
+        }
     }
+
+    /// Why the quick search shortcut could not be registered, if it could not.
+    private(set) var hotKeyError: String?
+    private var hotKey: GlobalHotKey?
+    private var quickSearch: QuickSearchController?
 
     var sidebarSelection: SidebarItem? = .allItems {
         didSet {
@@ -110,12 +122,66 @@ final class AppModel {
     func restore() async {
         guard phase == .restoring else { return }
         startLockMonitor()
+        startServices()
         if let server = activeServer, (try? keychain.hasToken(account: server.keychainAccount)) == true,
            AutoLockPolicy.shouldLock(.launch, settings: settings) {
             phase = .locked
             return
         }
         await restoreSession()
+    }
+
+    /// Global shortcut + quick search panel, set up once at launch.
+    func startServices() {
+        guard hotKey == nil else { return }
+        hotKey = GlobalHotKey()
+        quickSearch = QuickSearchController(model: self)
+        updateHotKey()
+    }
+
+    private func updateHotKey() {
+        guard let hotKey else { return }
+        if settings.quickSearchEnabled {
+            hotKeyError = hotKey.register(settings.quickSearchShortcut) { [weak self] in self?.toggleQuickSearch() }
+        } else {
+            hotKey.unregister()
+            hotKeyError = nil
+        }
+    }
+
+    func toggleQuickSearch() {
+        quickSearch?.toggle()
+    }
+
+    func showQuickSearch() {
+        quickSearch?.show()
+    }
+
+    /// Makes sure the save folder is loaded when the panel opens.
+    func quickSearchDidShow() {
+        guard phase == .signedIn, items[saveFolder] == nil else { return }
+        Task { await loadItems(saveFolder) }
+    }
+
+    func quickSearchResults(_ query: String) -> [ItemSummary] {
+        QuickSearch.rank(items[saveFolder] ?? [], query: query)
+    }
+
+    /// Reads `item` and copies its password-like (or username-like) field. Returns what was copied.
+    func quickCopy(_ which: QuickCopy, from item: ItemSummary) async -> String? {
+        guard let service else { return nil }
+        do {
+            let secret = try await service.read(item)
+            guard let (label, value) = QuickSearch.value(in: secret, type: item.type, wantSecret: which == .secret) else {
+                errorMessage = "“\(item.title)” has no \(which == .secret ? "password" : "username") to copy."
+                return nil
+            }
+            copyToClipboard(value)
+            return label
+        } catch {
+            errorMessage = error.localizedDescription
+            return nil
+        }
     }
 
     /// Reads the saved token and checks it with Vault.

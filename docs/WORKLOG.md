@@ -121,3 +121,18 @@
 - Verified: after launch the app showed the lock screen and the system unlock prompt
   (`coreautha` running); no Vault requests before unlocking.
 - Tests: 72 executed, 0 failures, 1 skipped (env-gated live test).
+
+## 2026-11-27 — Step 2, phase 4: menu bar, quick search, Settings
+
+- Menu bar item (toggle in Settings): Quick Search, Open iVaulted, Password Generator, Lock/Unlock,
+  Settings, Quit. The main window is now a single `Window` scene.
+- Global shortcut via Carbon `RegisterEventHotKey` (works in the sandbox, no Accessibility permission),
+  default ⌥⌘Space, recordable in Settings. A standalone check confirmed macOS accepts the
+  registration (status 0). Note: ⌥⌘Space is also macOS's default "Finder search window" shortcut,
+  which may take the key press first; Settings explains how to change either one.
+- Quick search panel: floating, non-activating Liquid Glass panel; ranked search over the save
+  folder (title, word prefix, website, key; Recycle Bin excluded); ↩ copies the password-like field,
+  ⌘↩ the username-like field; works when locked by offering unlock.
+- Settings window (⌘,): save mount/folder, Recycle Bin retention, require unlock, auto-lock time,
+  lock on sleep, clipboard clear time, menu bar icon, quick search shortcut, generator defaults.
+- Tests: 76 executed, 0 failures, 1 skipped (env-gated live test).

@@ -274,3 +274,86 @@ public struct ItemDraft: Sendable, Equatable {
         return base.isEmpty ? "item-\(suffix)" : "\(base)-\(suffix)"
     }
 }
+
+// MARK: - Quick search
+
+extension ItemType {
+    /// The field quick search copies with ↩ (password, API key, card number…).
+    public var secretFieldKey: String {
+        switch self {
+        case .login: return "password"
+        case .secureNote: return "notes"
+        case .apiKey: return "api_key"
+        case .card: return "number"
+        case .sshKey: return "private_key"
+        case .identity: return "national_id"
+        }
+    }
+
+    /// The field quick search copies with ⌘↩ (username, key ID, cardholder, email…).
+    public var identifierFieldKey: String? {
+        switch self {
+        case .login: return "username"
+        case .secureNote: return nil
+        case .apiKey: return "key_id"
+        case .card: return "cardholder"
+        case .sshKey: return "public_key"
+        case .identity: return "email"
+        }
+    }
+}
+
+public enum QuickSearch {
+    static let genericSecretKeys = ["password", "secret", "token", "api_key", "apikey", "key", "value", "pass"]
+    static let genericIdentifierKeys = ["username", "user", "login", "email", "client_id", "key_id", "id"]
+
+    /// The value to copy from `secret` and a label for it, or `nil` if the item has no such field.
+    public static func value(in secret: Secret, type: ItemType?, wantSecret: Bool) -> (label: String, value: String)? {
+        if let type {
+            guard let key = wantSecret ? type.secretFieldKey : type.identifierFieldKey,
+                  let value = secret.fields[key]?.displayString, !value.isEmpty else { return nil }
+            let label = type.fields.first { $0.key == key }?.label.lowercased() ?? key
+            return (label, value)
+        }
+        let preferred = wantSecret ? genericSecretKeys : genericIdentifierKeys
+        let lowered = Dictionary(secret.fields.map { ($0.key.lowercased(), $0.key) }, uniquingKeysWith: { first, _ in first })
+        for candidate in preferred {
+            if let key = lowered[candidate], let value = secret.fields[key]?.displayString, !value.isEmpty {
+                return (key, value)
+            }
+        }
+        // A secret with a single field: copy it as the secret.
+        if wantSecret, secret.fields.count == 1, let (key, value) = secret.fields.first {
+            return (key, value.displayString)
+        }
+        return nil
+    }
+
+    /// Items matching `query`, best first: title prefix, word prefix, title contains, website/key contains.
+    public static func rank(_ items: [ItemSummary], query: String, limit: Int = 50) -> [ItemSummary] {
+        let q = query.trimmingCharacters(in: .whitespaces).lowercased()
+        let candidates = items.filter { !$0.isInRecycleBin }
+        guard !q.isEmpty else {
+            return Array(candidates.sorted { $0.title.localizedStandardCompare($1.title) == .orderedAscending }.prefix(limit))
+        }
+        func score(_ item: ItemSummary) -> Int? {
+            let title = item.title.lowercased()
+            if title == q { return 0 }
+            if title.hasPrefix(q) { return 1 }
+            if title.split(whereSeparator: { !$0.isLetter && !$0.isNumber }).contains(where: { $0.hasPrefix(q) }) { return 2 }
+            if title.contains(q) { return 3 }
+            if let website = item.website?.lowercased(), website.contains(q) { return 4 }
+            if item.key.lowercased().contains(q) { return 5 }
+            return nil
+        }
+        var scored: [(item: ItemSummary, score: Int)] = []
+        for item in candidates {
+            if let value = score(item) { scored.append((item, value)) }
+        }
+        scored.sort { lhs, rhs in
+            if lhs.score != rhs.score { return lhs.score < rhs.score }
+            return lhs.item.title.localizedStandardCompare(rhs.item.title) == .orderedAscending
+        }
+        return Array(scored.prefix(limit).map(\.item))
+    }
+}

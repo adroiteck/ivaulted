@@ -1,0 +1,165 @@
+import SwiftUI
+import VaultKit
+
+/// iVaulted ▸ Settings… (⌘,). Every configurable value lives here.
+struct SettingsView: View {
+    var body: some View {
+        TabView {
+            Tab("General", systemImage: "gearshape") { GeneralSettings() }
+            Tab("Security", systemImage: "lock.shield") { SecuritySettings() }
+            Tab("Quick Search", systemImage: "magnifyingglass") { QuickSearchSettings() }
+            Tab("Generator", systemImage: "wand.and.sparkles") { GeneratorView().padding(.top, 4) }
+        }
+        .frame(width: 520)
+        .scenePadding()
+    }
+}
+
+private struct GeneralSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                if model.phase == .signedIn, !model.mounts.filter({ $0.version == 2 }).isEmpty {
+                    Picker("Save new items in", selection: $model.settings.saveMount) {
+                        ForEach(model.mounts.filter { $0.version == 2 }) { mount in
+                            Text(mount.path).tag(mount.path)
+                        }
+                        if !model.mounts.contains(where: { $0.path == model.settings.normalizedSaveMount }) {
+                            Text(model.settings.normalizedSaveMount).tag(model.settings.saveMount)
+                        }
+                    }
+                } else {
+                    TextField("Save new items in (KV v2 mount)", text: $model.settings.saveMount, prompt: Text("secret/"))
+                }
+                TextField("Folder", text: $model.settings.saveFolder, prompt: Text("logins/"))
+                Text("Items are stored at \(model.settings.normalizedSaveMount)\(model.settings.normalizedSaveFolder)<name>. The mount must be KV version 2.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            } header: {
+                Text("Storage")
+            }
+            Section("Recycle Bin") {
+                Picker("Permanently delete items after", selection: $model.settings.recycleBinRetentionDays) {
+                    Text("7 days").tag(7)
+                    Text("14 days").tag(14)
+                    Text("30 days").tag(30)
+                    Text("60 days").tag(60)
+                    Text("90 days").tag(90)
+                    Text("Never").tag(0)
+                }
+            }
+        }
+        .formStyle(.grouped)
+        .onChange(of: model.settings.saveMount) { Task { await model.loadItems(model.saveFolder) } }
+        .onChange(of: model.settings.saveFolder) { Task { await model.loadItems(model.saveFolder) } }
+    }
+}
+
+private struct SecuritySettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section("Lock") {
+                Toggle("Require \(model.authenticator.methodName) to unlock", isOn: $model.settings.requireUnlock)
+                Picker("Lock after inactivity", selection: $model.settings.autoLockMinutes) {
+                    Text("1 minute").tag(1)
+                    Text("2 minutes").tag(2)
+                    Text("5 minutes").tag(5)
+                    Text("10 minutes").tag(10)
+                    Text("15 minutes").tag(15)
+                    Text("30 minutes").tag(30)
+                    Text("1 hour").tag(60)
+                    Text("Never").tag(0)
+                }
+                .disabled(!model.settings.requireUnlock)
+                Toggle("Lock when the Mac sleeps or the screen locks", isOn: $model.settings.lockOnSleep)
+                    .disabled(!model.settings.requireUnlock)
+            }
+            Section("Clipboard") {
+                Picker("Clear copied values after", selection: $model.settings.clipboardClearSeconds) {
+                    Text("30 seconds").tag(30)
+                    Text("60 seconds").tag(60)
+                    Text("90 seconds").tag(90)
+                    Text("2 minutes").tag(120)
+                    Text("5 minutes").tag(300)
+                }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+private struct QuickSearchSettings: View {
+    @Environment(AppModel.self) private var model
+
+    var body: some View {
+        @Bindable var model = model
+        Form {
+            Section {
+                Toggle("Show iVaulted in the menu bar", isOn: $model.settings.showMenuBarIcon)
+                Toggle("Open quick search with a keyboard shortcut", isOn: $model.settings.quickSearchEnabled)
+                LabeledContent("Shortcut") {
+                    ShortcutRecorder(shortcut: $model.settings.quickSearchShortcut)
+                }
+                .disabled(!model.settings.quickSearchEnabled)
+                if let error = model.hotKeyError {
+                    Label(error, systemImage: "exclamationmark.triangle")
+                        .foregroundStyle(.orange)
+                        .font(.callout)
+                }
+                Text("⌥⌘Space is also macOS’s shortcut for a Finder search window. If it doesn’t open iVaulted, pick another shortcut here or turn that one off in System Settings ▸ Keyboard ▸ Keyboard Shortcuts ▸ Spotlight.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
+            Section {
+                Button("Open Quick Search Now") { model.showQuickSearch() }
+            }
+        }
+        .formStyle(.grouped)
+    }
+}
+
+/// Click, then press the new shortcut (needs ⌘, ⌥ or ⌃). Esc cancels.
+private struct ShortcutRecorder: View {
+    @Binding var shortcut: KeyShortcut
+    @State private var recording = false
+    @State private var monitor: Any?
+
+    var body: some View {
+        Button {
+            recording ? stop() : start()
+        } label: {
+            Text(recording ? "Press shortcut…" : shortcut.displayString)
+                .monospaced()
+                .frame(minWidth: 120)
+        }
+        .buttonStyle(.glass)
+        .onDisappear { stop() }
+    }
+
+    private func start() {
+        recording = true
+        monitor = NSEvent.addLocalMonitorForEvents(matching: .keyDown) { event in
+            if event.keyCode == 53 { // Esc
+                stop()
+                return nil
+            }
+            let candidate = GlobalHotKey.shortcut(from: event)
+            guard candidate.hasModifier else { NSSound.beep(); return nil }
+            shortcut = candidate
+            stop()
+            return nil
+        }
+    }
+
+    private func stop() {
+        recording = false
+        if let monitor { NSEvent.removeMonitor(monitor) }
+        monitor = nil
+    }
+}
