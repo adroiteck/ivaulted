@@ -18,6 +18,7 @@ struct ItemDetailView: View {
                     recycleBinBanner
                 }
                 content
+                footer
             }
             .padding(24)
             .frame(maxWidth: 720, alignment: .leading)
@@ -48,48 +49,77 @@ struct ItemDetailView: View {
     // MARK: - Sections
 
     private var header: some View {
-        HStack(spacing: 16) {
-            ItemIcon(type: item.type, website: item.website, size: 56)
-            VStack(alignment: .leading, spacing: 4) {
+        HStack(alignment: .center, spacing: 18) {
+            ItemIcon(type: item.type, website: item.website, size: 64)
+            VStack(alignment: .leading, spacing: 6) {
                 Text(item.title)
                     .font(.largeTitle.weight(.semibold))
+                    .lineLimit(2)
                     .textSelection(.enabled)
-                HStack(spacing: 8) {
-                    Text(item.type?.label ?? "Secret")
-                    if let website = item.website {
-                        Text("·")
-                        Text(website)
-                    }
-                    if item.currentVersion > 0 {
-                        Text("·")
-                        Text("Version \(item.currentVersion)")
-                    }
+                ViewThatFits(in: .horizontal) {
+                    HStack(spacing: 8) { chipAndWebsite }
+                    VStack(alignment: .leading, spacing: 6) { chipAndWebsite }
                 }
+            }
+            Spacer(minLength: 0)
+        }
+        .padding(18)
+        .glassEffect(.regular.tint((item.type?.tint ?? .secondary).opacity(0.12)), in: .rect(cornerRadius: 22))
+    }
+
+    @ViewBuilder
+    private var chipAndWebsite: some View {
+        TypeChip(type: item.type).fixedSize()
+        if let website = item.website {
+            Label(website, systemImage: "globe")
                 .font(.callout)
                 .foregroundStyle(.secondary)
-                Text(item.mount.path + item.path)
-                    .font(.caption.monospaced())
-                    .foregroundStyle(.tertiary)
-                    .textSelection(.enabled)
-            }
+                .lineLimit(1)
+                .truncationMode(.middle)
         }
     }
 
-    private var recycleBinBanner: some View {
-        HStack(spacing: 12) {
-            Image(systemName: "trash")
-            VStack(alignment: .leading, spacing: 2) {
-                Text("In the Recycle Bin").font(.headline)
-                Text(bannerDetail).font(.callout).foregroundStyle(.secondary)
+    private var footer: some View {
+        VStack(alignment: .leading, spacing: 3) {
+            HStack(spacing: 6) {
+                if item.currentVersion > 0 { Text("Version \(item.currentVersion)") }
+                if let updated = item.updatedTime {
+                    Text("·")
+                    Text("Modified \(updated.formatted(date: .abbreviated, time: .shortened))")
+                }
             }
-            Spacer()
-            Button("Restore") { Task { await model.restoreFromRecycleBin(item) } }
-                .buttonStyle(.glassProminent)
-            Button("Delete Permanently…", role: .destructive) { confirmDestroy = true }
-                .buttonStyle(.glass)
+            Text(item.mount.path + item.path)
+                .font(.caption.monospaced())
+                .textSelection(.enabled)
         }
-        .padding(14)
-        .glassEffect(.regular.tint(.orange.opacity(0.25)), in: .rect(cornerRadius: 14))
+        .font(.caption)
+        .foregroundStyle(.tertiary)
+        .padding(.horizontal, 4)
+    }
+
+    private var recycleBinBanner: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            HStack(alignment: .firstTextBaseline, spacing: 10) {
+                Image(systemName: "trash.fill").foregroundStyle(.orange)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text("In the Recycle Bin").font(.headline)
+                    Text(bannerDetail)
+                        .font(.callout)
+                        .foregroundStyle(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+            }
+            HStack {
+                Spacer()
+                Button("Delete Permanently…", role: .destructive) { confirmDestroy = true }
+                    .buttonStyle(.glass)
+                Button("Restore") { Task { await model.restoreFromRecycleBin(item) } }
+                    .buttonStyle(.glassProminent)
+            }
+        }
+        .padding(16)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .glassEffect(.regular.tint(.orange.opacity(0.22)), in: .rect(cornerRadius: 18))
     }
 
     private var bannerDetail: String {
@@ -123,7 +153,8 @@ struct ItemDetailView: View {
                     FieldValueRow(label: spec?.label ?? field.key,
                                   value: field.value,
                                   isSecret: spec?.kind.isSecret ?? (item.type == nil || Self.looksSecret(field.key)),
-                                  isMultiline: spec?.kind.isMultiline ?? field.value.contains("\n")) { value in
+                                  isMultiline: spec?.kind.isMultiline ?? field.value.contains("\n"),
+                                  isURL: spec?.kind == .url) { value in
                         model.copyToClipboard(value)
                     }
                 }

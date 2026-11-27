@@ -152,3 +152,22 @@
   (removed afterwards); the default ad-hoc build's entitlements are unchanged.
 - Tests: 82 executed, 0 failures, 1 skipped (env-gated live test). Sync tested with an in-memory store
   shared by two simulated Macs. Real iCloud sync is untested until the app is Team-signed.
+
+## 2026-11-27 — Step 2, phase 7: Liquid Glass polish
+
+- Item icons: website items get a monogram badge (colour derived from the site, stable across launches)
+  with a small type glyph in the corner; other items show their type symbol in the type's colour.
+  No favicons are fetched, so no third party learns which sites are stored.
+- Sidebar symbols tinted per type; list rows larger with a "KV" chip for secrets created outside iVaulted.
+- Detail: Liquid Glass header card (icon, title, type chip, website), hover-interactive glass field rows,
+  "open in browser" for website fields, footer with version, modified time and path; Recycle Bin banner
+  with its actions on their own row.
+- DEBUG-only demo mode (`-demo YES`, plus `-demoSelect <title>`, `-demoSidebar <type|recycle>`,
+  `-demoQuickSearch YES`): the real code paths run against `DemoVault`, an in-memory KV v2 with fake
+  sample items, in a separate preferences domain; no Keychain, no iCloud, no lock. Verified excluded
+  from Release builds (no demo symbols/strings in VaultKit; only the always-false `isDemo` flag in the app).
+  The tests' fake KV now wraps `DemoVault`.
+- Visual check: screenshots of the app window in demo mode (main view and Recycle Bin). The screen locked
+  before the final banner tweak could be captured; in-app rendering cannot draw glass, so that last
+  layout change still needs a look.
+- Tests: 83 executed, 0 failures, 1 skipped (env-gated live test).

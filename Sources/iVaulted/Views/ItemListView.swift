@@ -106,10 +106,11 @@ private struct ItemRow: View {
     let showsDeleted: Bool
 
     var body: some View {
-        HStack(spacing: 10) {
-            ItemIcon(type: item.type, website: item.website)
+        HStack(spacing: 12) {
+            ItemIcon(type: item.type, website: item.website, size: 34)
             VStack(alignment: .leading, spacing: 2) {
                 Text(item.title)
+                    .font(.body.weight(.medium))
                     .lineLimit(1)
                     .strikethrough(showsDeleted && item.isInRecycleBin)
                 Text(subtitle)
@@ -117,8 +118,17 @@ private struct ItemRow: View {
                     .foregroundStyle(.secondary)
                     .lineLimit(1)
             }
+            Spacer(minLength: 4)
+            if item.type == nil {
+                Text("KV")
+                    .font(.caption2.weight(.semibold))
+                    .foregroundStyle(.secondary)
+                    .padding(.horizontal, 5).padding(.vertical, 1)
+                    .glassEffect(.regular, in: .capsule)
+                    .help("A secret created outside iVaulted")
+            }
         }
-        .padding(.vertical, 2)
+        .padding(.vertical, 4)
     }
 
     private var subtitle: String {

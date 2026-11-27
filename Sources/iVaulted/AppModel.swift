@@ -55,7 +55,7 @@ final class AppModel {
         didSet {
             guard settings != oldValue else { return }
             settingsStore.save(settings)
-            if !applyingRemoteSync { sync.noteLocalSettingsChange(settings) }
+            if !applyingRemoteSync && !isDemo { sync.noteLocalSettingsChange(settings) }
             if settings.quickSearchShortcut != oldValue.quickSearchShortcut
                 || settings.quickSearchEnabled != oldValue.quickSearchEnabled {
                 updateHotKey()
@@ -103,7 +103,9 @@ final class AppModel {
     private var client: VaultClient?
 
     init(store: ServerStore = ServerStore(), settingsStore: SettingsStore = SettingsStore(),
-         keychain: KeychainStore = KeychainStore(), authenticator: any UserAuthenticator = DeviceOwnerAuthenticator()) {
+         keychain: KeychainStore = KeychainStore(), authenticator: any UserAuthenticator = DeviceOwnerAuthenticator(),
+         isDemo: Bool = false) {
+        self.isDemo = isDemo
         self.store = store
         self.settingsStore = settingsStore
         self.keychain = keychain
@@ -123,9 +125,18 @@ final class AppModel {
 
     // MARK: - Session
 
+    /// DEBUG demo mode (`-demo YES`): sample data from an in-memory vault, no Keychain, no iCloud, no lock.
+    let isDemo: Bool
+
     /// On launch: lock if a session exists (and unlock is required), otherwise reuse the saved token.
     func restore() async {
         guard phase == .restoring else { return }
+        #if DEBUG
+        if isDemo {
+            await startDemo()
+            return
+        }
+        #endif
         startLockMonitor()
         startServices()
         if let server = activeServer, (try? keychain.hasToken(account: server.keychainAccount)) == true,
@@ -605,3 +616,47 @@ final class AppModel {
         }
     }
 }
+
+#if DEBUG
+extension AppModel {
+    /// A model for demo mode: its own preferences domain and Keychain service, so nothing real is touched.
+    static func makeForLaunch() -> AppModel {
+        guard UserDefaults.standard.bool(forKey: "demo"), let defaults = UserDefaults(suiteName: "com.ivaulted.demo") else {
+            return AppModel()
+        }
+        defaults.removePersistentDomain(forName: "com.ivaulted.demo")
+        return AppModel(store: ServerStore(defaults: defaults), settingsStore: SettingsStore(defaults: defaults),
+                        keychain: KeychainStore(service: "com.ivaulted.demo"), isDemo: true)
+    }
+
+    fileprivate func startDemo() async {
+        hotKey = GlobalHotKey()
+        quickSearch = QuickSearchController(model: self)
+        updateHotKey()
+        let vault = DemoVault.sample()
+        guard let client = try? VaultClient(addressString: "https://vault.demo.invalid:8200", token: "demo",
+                                            session: DemoVault.session(for: vault)),
+              let identity = try? await client.lookupSelf() else { return }
+        servers = ServerList(servers: [ServerConfig(name: "Demo Vault", address: "https://vault.demo.invalid:8200")])
+        servers.activeID = servers.servers.first?.id
+        await finishSignIn(client: client, identity: identity)
+        let defaults = UserDefaults.standard
+        if let section = defaults.string(forKey: "demoSidebar") {
+            switch section {
+            case "recycle": sidebarSelection = .recycleBin
+            case let raw: if let type = ItemType(rawValue: raw) { sidebarSelection = .type(type) }
+            }
+            await loadCurrentFolder()
+        }
+        if let title = defaults.string(forKey: "demoSelect") {
+            selectedItemID = currentItems?.first { $0.title == title }?.id
+        }
+        if defaults.bool(forKey: "demoQuickSearch") { showQuickSearch() }
+    }
+
+}
+#else
+extension AppModel {
+    static func makeForLaunch() -> AppModel { AppModel() }
+}
+#endif

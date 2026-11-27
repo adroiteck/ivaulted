@@ -45,3 +45,6 @@ Live TLS check (no credentials, only `sys/health`):
   before launching the app for real use.
 - Health checks may hit a standby node; `sys/health` is called with
   `standbyok=true` etc. so it always returns 200.
+- Demo mode (DEBUG only) for screenshots: `open build/Build/Products/Debug/iVaulted.app --args -demo YES -demoSelect GitHub`
+  (also `-demoSidebar recycle|login|…`, `-demoQuickSearch YES`). Fake data from `DemoVault.sample()`; never real
+  Vault data, Keychain or iCloud. Screenshot only the app window.

@@ -10,14 +10,14 @@ struct SidebarView: View {
         List(selection: $model.sidebarSelection) {
             if model.phase == .signedIn {
                 Section("Items") {
-                    Label("All Items", systemImage: "square.grid.2x2")
+                    tinted("All Items", "square.grid.2x2.fill", .accentColor)
                         .tag(SidebarItem.allItems)
                     ForEach(ItemType.allCases) { type in
-                        Label(type.pluralLabel, systemImage: type.systemImage)
+                        tinted(type.pluralLabel, type.systemImage, type.tint)
                             .badge(model.count(of: type))
                             .tag(SidebarItem.type(type))
                     }
-                    Label("Recycle Bin", systemImage: "trash")
+                    tinted("Recycle Bin", "trash.fill", .secondary)
                         .badge(model.recycleBinCount)
                         .tag(SidebarItem.recycleBin)
                 }
@@ -38,6 +38,14 @@ struct SidebarView: View {
         }
         .listStyle(.sidebar)
         .navigationTitle(model.activeServer?.displayName ?? "iVaulted")
+    }
+
+    private func tinted(_ title: String, _ symbol: String, _ color: Color) -> some View {
+        Label {
+            Text(title)
+        } icon: {
+            Image(systemName: symbol).foregroundStyle(color)
+        }
     }
 }
 
