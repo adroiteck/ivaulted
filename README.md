@@ -8,7 +8,7 @@ keep in Vault, without the CLI or the web UI.
 
 > **Status:** early development. Sign in (OIDC, userpass, LDAP, GitHub or token); create and edit
 > logins, secure notes, API keys, cards, SSH keys and identities stored in Vault KV v2; version history;
-> Recycle Bin; password generator; Touch ID lock; menu bar quick search (⌥⌘Space).
+> Recycle Bin; password generator; Touch ID or YubiKey lock; menu bar quick search (⌥⌘Space).
 
 ## Requirements
 
@@ -37,6 +37,42 @@ open build/Build/Products/Debug/iVaulted.app
 - OIDC sign-in works like `vault login -method=oidc`: iVaulted listens on `http://localhost:8250/oidc/callback`
   (8251 if 8250 is busy, loopback only) while you sign in in your browser. The Vault OIDC role must allow
   that redirect URI (`allowed_redirect_uris`).
+
+## YubiKey unlock (optional)
+
+iVaulted can unlock with a YubiKey touch instead of (or as an alternative to) Touch ID. It uses the
+YubiKey's PIV smart-card application through macOS's built-in smart-card support: a random key is
+encrypted to the YubiKey's P-256 key in slot 9d (ECIES: ECDH + HKDF-SHA256 + AES-GCM), and unlocking
+needs the YubiKey to perform ECDH, which with the settings below requires a touch but no PIN.
+Requires a YubiKey 5 series (PIV) and [YubiKey Manager](https://developers.yubico.com/yubikey-manager/) (`ykman`).
+
+> **Warning:** these commands **overwrite PIV slot 9d** (Key Management). Any key already in 9d —
+> for example one used to decrypt S/MIME email — is destroyed and cannot be recovered. Check first with
+> `ykman piv info`.
+
+```bash
+# 1. Check what is in slot 9d now
+ykman piv info
+
+# 2. (Recommended if never done) change the default PIN, PUK and management key
+ykman piv access change-pin
+ykman piv access change-puk
+ykman piv access change-management-key --generate --protect
+
+# 3. Generate a P-256 key in slot 9d: no PIN, touch always required
+ykman piv keys generate --algorithm eccp256 --pin-policy never --touch-policy always 9d ivaulted-9d-public.pem
+
+# 4. Add a self-signed certificate so macOS exposes the key (touch the YubiKey when it blinks)
+ykman piv certificates generate --subject "CN=iVaulted unlock" --valid-days 3650 9d ivaulted-9d-public.pem
+
+# 5. The public key file is not needed any more
+rm ivaulted-9d-public.pem
+```
+
+`ykman` asks for the management key and PIN where needed. Then, with the YubiKey inserted, open
+iVaulted ▸ Settings ▸ Security, click **Enrol…** and touch the key, and choose **YubiKey** or
+**Touch ID or YubiKey** as the unlock method. The enrolment is stored in this Mac's Keychain and
+is never synced.
 
 ## iCloud sync (optional)
 

@@ -171,3 +171,29 @@
   before the final banner tweak could be captured; in-app rendering cannot draw glass, so that last
   layout change still needs a look.
 - Tests: 83 executed, 0 failures, 1 skipped (env-gated live test).
+
+## 2026-11-27 — Step 2, phase 6: YubiKey unlock (PIV + touch)
+
+- Owner decision: smart card (PIV) with touch.
+- Checked in the installed SDK (MacOSX27.2): ECDH with a token key is `SecKeyCopyKeyExchangeResult`
+  (there is no `SecKeyCreateSharedSecret`) with `kSecKeyAlgorithmECDHKeyExchangeStandard`; smart-card keys are
+  in the `kSecAttrAccessGroupToken` keychain group (no keychain-access-groups entitlement needed, but the
+  query must name it); `TKTokenWatcher` reports insertions/removals. The `SmartCardServices(7)` man page
+  requires `com.apple.security.smartcard` for sandboxed clients.
+- The built-in PIV driver (`com.apple.CryptoTokenKit.pivtoken`) implements
+  `tokenSession:performKeyExchangeWithPublicKey:…` and `canPerformKeyExchange`, and populates a
+  `keyManagement` identity, so the **ECDH path on slot 9d** is used (no signature fallback needed).
+  Not yet verified with hardware: no YubiKey was inserted (`security list-smartcards`: "No smartcards
+  found"; `ykman list`: empty).
+- Design: enrolment wraps a random 32-byte key to the card's P-256 public key with ECIES (ephemeral P-256,
+  ECDH, HKDF-SHA256 with the ephemeral key as salt and the recipient key in info, AES-GCM), proves a round
+  trip through the card (touch) before saving, and stores the blob, the public-key hash and a verifier in the
+  Keychain. Unlock finds the enrolled key, runs ECDH on the card (touch), unwraps and compares. Fails closed;
+  clear errors for no key, wrong key, PIN required, touch not detected, cancelled. The Vault token stays in
+  the Keychain as before.
+- Unlock method (Touch ID / YubiKey / either) is device-local and never synced; YubiKey options are disabled
+  until enrolled. Lock screen shows one button per allowed factor and "Touch your YubiKey" while waiting.
+- ykman flags verified with `ykman piv keys generate --help` / `certificates generate --help` (ykman 5.9.2);
+  setup commands are in the README. No ykman command that changes a key was run.
+- Tests: 93 executed, 0 failures, 1 skipped (env-gated live test). ECIES and enrol/verify are tested with
+  software P-256 keys standing in for the card (same SecKey ECDH call). The real card path is untested.

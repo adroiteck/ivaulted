@@ -53,6 +53,31 @@ public struct KeychainStore: Sendable {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Stores arbitrary data (e.g. the YubiKey enrolment record) under `account`.
+    public func saveData(_ data: Data, account: String, label: String) throws {
+        let update: [String: Any] = [kSecValueData as String: data]
+        let status = SecItemUpdate(baseQuery(account: account) as CFDictionary, update as CFDictionary)
+        if status == errSecSuccess { return }
+        guard status == errSecItemNotFound else { throw KeychainError(status: status) }
+        var add = baseQuery(account: account)
+        add[kSecValueData as String] = data
+        add[kSecAttrAccessible as String] = kSecAttrAccessibleWhenUnlocked
+        add[kSecAttrLabel as String] = label
+        let addStatus = SecItemAdd(add as CFDictionary, nil)
+        guard addStatus == errSecSuccess else { throw KeychainError(status: addStatus) }
+    }
+
+    public func data(account: String) throws -> Data? {
+        var query = baseQuery(account: account)
+        query[kSecReturnData as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return nil }
+        guard status == errSecSuccess, let data = result as? Data else { throw KeychainError(status: status) }
+        return data
+    }
+
     /// Whether a token is stored, without reading it (no access prompt).
     public func hasToken(account: String) throws -> Bool {
         var query = baseQuery(account: account)

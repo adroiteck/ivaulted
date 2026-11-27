@@ -48,3 +48,9 @@ Live TLS check (no credentials, only `sys/health`):
 - Demo mode (DEBUG only) for screenshots: `open build/Build/Products/Debug/iVaulted.app --args -demo YES -demoSelect GitHub`
   (also `-demoSidebar recycle|login|…`, `-demoQuickSearch YES`). Fake data from `DemoVault.sample()`; never real
   Vault data, Keychain or iCloud. Screenshot only the app window.
+- YubiKey unlock: PIV slot 9d, ECDH via `SecKeyCopyKeyExchangeResult` (`ecdhKeyExchangeStandard`) on a key found
+  in `kSecAttrAccessGroupToken`; needs `com.apple.security.smartcard`. Enrolment (wrapped key + public key hash)
+  is a Keychain item `yubikey-enrolment`; the unlock method is device-local UserDefaults (`unlock.method.v1`),
+  deliberately not in `AppSettings` (which syncs). Never run ykman commands that change a key on the owner's
+  YubiKey; the owner runs the README steps.
+

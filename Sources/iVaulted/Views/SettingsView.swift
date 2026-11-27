@@ -81,6 +81,22 @@ private struct SecuritySettings: View {
                 Toggle("Lock when the Mac sleeps or the screen locks", isOn: $model.settings.lockOnSleep)
                     .disabled(!model.settings.requireUnlock)
             }
+            Section {
+                Picker("Unlock with", selection: $model.unlockMethod) {
+                    ForEach(UnlockMethod.allCases) { method in
+                        Text(method.label).tag(method)
+                            .selectionDisabled(method.allowsYubiKey && model.yubiKeyEnrolment == nil)
+                    }
+                }
+                .disabled(!model.settings.requireUnlock)
+                YubiKeySettingsRow()
+            } header: {
+                Text("Unlock method")
+            } footer: {
+                Text("The YubiKey setting applies to this Mac only and is never synced.")
+                    .font(.caption)
+                    .foregroundStyle(.secondary)
+            }
             Section("Clipboard") {
                 Picker("Clear copied values after", selection: $model.settings.clipboardClearSeconds) {
                     Text("30 seconds").tag(30)
@@ -188,5 +204,79 @@ private struct SyncSettings: View {
             }
         }
         .formStyle(.grouped)
+    }
+}
+
+/// Enrol / remove the YubiKey used to unlock (PIV slot 9d, ECDH, touch).
+private struct YubiKeySettingsRow: View {
+    @Environment(AppModel.self) private var model
+    @State private var working = false
+    @State private var message: String?
+    @State private var messageIsError = false
+    @State private var confirmRemove = false
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            LabeledContent("YubiKey") {
+                HStack {
+                    if let enrolment = model.yubiKeyEnrolment {
+                        Label(enrolment.fingerprint, systemImage: model.enrolledYubiKeyPresent ? "key.fill" : "key")
+                            .monospaced()
+                            .foregroundStyle(model.enrolledYubiKeyPresent ? .green : .secondary)
+                            .help(model.enrolledYubiKeyPresent ? "Enrolled key is inserted" : "Enrolled key is not inserted")
+                        Button("Remove…", role: .destructive) { confirmRemove = true }
+                    } else {
+                        Text("Not enrolled").foregroundStyle(.secondary)
+                    }
+                    Button(model.yubiKeyEnrolment == nil ? "Enrol…" : "Replace…") { Task { await enrol() } }
+                        .disabled(working)
+                    if working { ProgressView().controlSize(.small) }
+                }
+            }
+            if model.waitingForYubiKeyTouch && working {
+                Label("Touch your YubiKey to confirm.", systemImage: "hand.tap")
+                    .font(.callout)
+                    .foregroundStyle(.orange)
+            } else if let message {
+                Label(message, systemImage: messageIsError ? "exclamationmark.triangle" : "checkmark.circle")
+                    .font(.callout)
+                    .foregroundStyle(messageIsError ? .red : .green)
+            }
+            Text("Needs a P-256 key and certificate in PIV slot 9d with touch required; see the README for the ykman commands.")
+                .font(.caption)
+                .foregroundStyle(.secondary)
+        }
+        .onAppear { model.refreshYubiKeyState() }
+        .confirmationDialog("Remove the enrolled YubiKey?", isPresented: $confirmRemove) {
+            Button("Remove", role: .destructive) {
+                do {
+                    try model.removeYubiKey()
+                    show("YubiKey removed. Unlock uses Touch ID.", error: false)
+                } catch {
+                    show(error.localizedDescription, error: true)
+                }
+            }
+        } message: {
+            Text("iVaulted will unlock with Touch ID only. Nothing on the YubiKey is changed.")
+        }
+    }
+
+    private func enrol() async {
+        working = true
+        message = nil
+        defer { working = false }
+        do {
+            try await model.enrolYubiKey()
+            show("YubiKey enrolled. Choose “YubiKey” or “Touch ID or YubiKey” above to use it.", error: false)
+        } catch is CancellationError {
+            show("Enrolment cancelled.", error: true)
+        } catch {
+            show(error.localizedDescription, error: true)
+        }
+    }
+
+    private func show(_ text: String, error: Bool) {
+        message = text
+        messageIsError = error
     }
 }

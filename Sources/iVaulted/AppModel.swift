@@ -1,4 +1,5 @@
 import AppKit
+import CryptoTokenKit
 import Foundation
 import Observation
 import VaultKit
@@ -95,6 +96,24 @@ final class AppModel {
     private(set) var isUnlocking = false
 
     let authenticator: any UserAuthenticator
+
+    // MARK: YubiKey (device-local: the enrolment lives in this Mac's Keychain and is never synced)
+    private static let unlockMethodKey = "unlock.method.v1"
+    let yubiKey: YubiKeyUnlocker
+    private(set) var yubiKeyEnrolment: YubiKeyEnrolment?
+    /// The enrolled YubiKey is inserted (updated when smart cards come and go).
+    private(set) var enrolledYubiKeyPresent = false
+    /// The card is waiting for a touch.
+    private(set) var waitingForYubiKeyTouch = false
+    private var tokenWatcher: TKTokenWatcher?
+
+    var unlockMethod: UnlockMethod {
+        didSet { UserDefaults.standard.set(unlockMethod.rawValue, forKey: Self.unlockMethodKey) }
+    }
+
+    var unlockFactors: [UnlockPolicy.Factor] {
+        UnlockPolicy.factors(for: unlockMethod, yubiKeyEnrolled: yubiKeyEnrolment != nil)
+    }
     private var lockMonitor: LockMonitor?
 
     private let store: ServerStore
@@ -106,6 +125,10 @@ final class AppModel {
          keychain: KeychainStore = KeychainStore(), authenticator: any UserAuthenticator = DeviceOwnerAuthenticator(),
          isDemo: Bool = false) {
         self.isDemo = isDemo
+        // Demo mode passes its own Keychain service, so a real enrolment is never touched.
+        yubiKey = YubiKeyUnlocker(store: KeychainEnrolmentStore(keychain: keychain))
+        unlockMethod = isDemo ? .touchID
+            : UserDefaults.standard.string(forKey: Self.unlockMethodKey).flatMap(UnlockMethod.init(rawValue:)) ?? .touchID
         self.store = store
         self.settingsStore = settingsStore
         self.keychain = keychain
@@ -139,6 +162,7 @@ final class AppModel {
         #endif
         startLockMonitor()
         startServices()
+        startTokenWatcher()
         if let server = activeServer, (try? keychain.hasToken(account: server.keychainAccount)) == true,
            AutoLockPolicy.shouldLock(.launch, settings: settings) {
             phase = .locked
@@ -324,13 +348,33 @@ final class AppModel {
         phase = .locked
     }
 
-    func unlock() async {
+    /// Unlocks with `factor`, or the best available one. Fails closed: no allowed factor, no unlock.
+    func unlock(using factor: UnlockPolicy.Factor? = nil) async {
         guard phase == .locked, !isUnlocking else { return }
+        refreshYubiKeyState()
+        let available = unlockFactors
+        let chosen = factor ?? UnlockPolicy.automaticFactor(for: unlockMethod, yubiKeyEnrolled: yubiKeyEnrolment != nil,
+                                                            enrolledCardPresent: enrolledYubiKeyPresent)
+        guard let chosen, available.contains(chosen) else {
+            unlockError = YubiKeyError.notEnrolled.localizedDescription
+                + " Or sign out and sign in again to reset iVaulted on this Mac."
+            return
+        }
         isUnlocking = true
-        defer { isUnlocking = false }
+        defer {
+            isUnlocking = false
+            waitingForYubiKeyTouch = false
+        }
         unlockError = nil
         do {
-            try await authenticator.authenticate(reason: "unlock your Vault items")
+            switch chosen {
+            case .touchID:
+                try await authenticator.authenticate(reason: "unlock your Vault items")
+            case .yubiKey:
+                waitingForYubiKeyTouch = true
+                let unlocker = yubiKey
+                try await Task.detached(priority: .userInitiated) { try unlocker.verify() }.value
+            }
         } catch is CancellationError {
             return
         } catch {
@@ -339,6 +383,46 @@ final class AppModel {
         }
         phase = .restoring
         await restoreSession()
+    }
+
+    // MARK: - YubiKey enrolment
+
+    /// Re-reads the enrolment and whether the enrolled key is inserted (no card operation).
+    func refreshYubiKeyState() {
+        yubiKeyEnrolment = yubiKey.enrolment()
+        enrolledYubiKeyPresent = yubiKeyEnrolment != nil && yubiKey.isEnrolledKeyPresent()
+        if yubiKeyEnrolment == nil && unlockMethod == .yubiKey { unlockMethod = .touchID }
+    }
+
+    /// Watches smart card insertion/removal so the lock screen and Settings stay current.
+    func startTokenWatcher() {
+        guard tokenWatcher == nil else { return }
+        let watcher = TKTokenWatcher()
+        watcher.setInsertionHandler { [weak self, weak watcher] tokenID in
+            Task { @MainActor in
+                self?.refreshYubiKeyState()
+                watcher?.addRemovalHandler({ _ in
+                    Task { @MainActor in self?.refreshYubiKeyState() }
+                }, forTokenID: tokenID)
+            }
+        }
+        tokenWatcher = watcher
+        refreshYubiKeyState()
+    }
+
+    /// Enrols the inserted YubiKey (needs a touch to confirm). Throws a readable error.
+    func enrolYubiKey() async throws {
+        waitingForYubiKeyTouch = true
+        defer { waitingForYubiKeyTouch = false }
+        let unlocker = yubiKey
+        _ = try await Task.detached(priority: .userInitiated) { try unlocker.enrol() }.value
+        refreshYubiKeyState()
+    }
+
+    func removeYubiKey() throws {
+        try yubiKey.removeEnrolment()
+        if unlockMethod != .touchID { unlockMethod = .touchID }
+        refreshYubiKeyState()
     }
 
     /// Forgets everything loaded from Vault (used by sign out and lock).
