@@ -53,6 +53,18 @@ public struct KeychainStore: Sendable {
         return String(data: data, encoding: .utf8)
     }
 
+    /// Whether a token is stored, without reading it (no access prompt).
+    public func hasToken(account: String) throws -> Bool {
+        var query = baseQuery(account: account)
+        query[kSecReturnAttributes as String] = true
+        query[kSecMatchLimit as String] = kSecMatchLimitOne
+        var result: CFTypeRef?
+        let status = SecItemCopyMatching(query as CFDictionary, &result)
+        if status == errSecItemNotFound { return false }
+        guard status == errSecSuccess else { throw KeychainError(status: status) }
+        return true
+    }
+
     public func deleteToken(account: String) throws {
         let status = SecItemDelete(baseQuery(account: account) as CFDictionary)
         guard status == errSecSuccess || status == errSecItemNotFound else { throw KeychainError(status: status) }

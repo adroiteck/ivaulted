@@ -32,6 +32,8 @@ final class AppModel {
         case restoring
         case signedOut
         case signedIn
+        /// Signed in, but nothing is loaded until the user unlocks with Touch ID / Mac password.
+        case locked
     }
 
     private(set) var phase: Phase = .restoring
@@ -71,6 +73,12 @@ final class AppModel {
 
     var errorMessage: String?
     var showSignIn = false
+    /// Shown on the lock screen after a failed unlock.
+    var unlockError: String?
+    private(set) var isUnlocking = false
+
+    let authenticator: any UserAuthenticator
+    private var lockMonitor: LockMonitor?
 
     private let store: ServerStore
     private let settingsStore: SettingsStore
@@ -78,10 +86,11 @@ final class AppModel {
     private var client: VaultClient?
 
     init(store: ServerStore = ServerStore(), settingsStore: SettingsStore = SettingsStore(),
-         keychain: KeychainStore = KeychainStore()) {
+         keychain: KeychainStore = KeychainStore(), authenticator: any UserAuthenticator = DeviceOwnerAuthenticator()) {
         self.store = store
         self.settingsStore = settingsStore
         self.keychain = keychain
+        self.authenticator = authenticator
         servers = store.load()
         settings = settingsStore.load()
     }
@@ -97,9 +106,20 @@ final class AppModel {
 
     // MARK: - Session
 
-    /// On launch: reuse a token from the Keychain if it is still valid.
+    /// On launch: lock if a session exists (and unlock is required), otherwise reuse the saved token.
     func restore() async {
         guard phase == .restoring else { return }
+        startLockMonitor()
+        if let server = activeServer, (try? keychain.hasToken(account: server.keychainAccount)) == true,
+           AutoLockPolicy.shouldLock(.launch, settings: settings) {
+            phase = .locked
+            return
+        }
+        await restoreSession()
+    }
+
+    /// Reads the saved token and checks it with Vault.
+    private func restoreSession() async {
         guard let server = activeServer,
               let token = try? keychain.token(account: server.keychainAccount),
               let client = try? makeClient(for: server, token: token) else {
@@ -172,6 +192,52 @@ final class AppModel {
         clearSession()
         phase = .signedOut
         showSignIn = true
+    }
+
+    // MARK: - Lock
+
+    private func startLockMonitor() {
+        guard lockMonitor == nil else { return }
+        let monitor = LockMonitor { [weak self] trigger in self?.handleLockTrigger(trigger) }
+        monitor.start()
+        lockMonitor = monitor
+    }
+
+    var canLock: Bool { phase == .signedIn && settings.requireUnlock }
+
+    func handleLockTrigger(_ trigger: LockTrigger) {
+        guard phase == .signedIn, AutoLockPolicy.shouldLock(trigger, settings: settings) else { return }
+        if trigger == .idle,
+           !AutoLockPolicy.isIdleTimeoutReached(idleSeconds: LockMonitor.systemIdleSeconds, settings: settings) {
+            return
+        }
+        lockNow()
+    }
+
+    /// Drops the Vault client, token and everything loaded from Vault. The token stays in the Keychain.
+    func lockNow() {
+        guard phase == .signedIn else { return }
+        clearSession()
+        showSignIn = false
+        unlockError = nil
+        phase = .locked
+    }
+
+    func unlock() async {
+        guard phase == .locked, !isUnlocking else { return }
+        isUnlocking = true
+        defer { isUnlocking = false }
+        unlockError = nil
+        do {
+            try await authenticator.authenticate(reason: "unlock your Vault items")
+        } catch is CancellationError {
+            return
+        } catch {
+            unlockError = error.localizedDescription
+            return
+        }
+        phase = .restoring
+        await restoreSession()
     }
 
     /// Forgets everything loaded from Vault (used by sign out and lock).

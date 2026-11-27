@@ -108,3 +108,16 @@
 - UI: generator popover on password fields in the editor ("Use This Password"), strength meter under
   them, and a standalone window (View ▸ Password Generator…, ⇧⌘G). Options persist in settings.
 - Tests: 68 executed, 0 failures, 1 skipped (env-gated live test).
+
+## 2026-11-27 — Step 2, phase 3: lock and Touch ID
+
+- iVaulted starts locked when a saved session exists, locks after 5 minutes of system-wide
+  inactivity (configurable, 0 = never), on sleep / display sleep / screen lock / user switch
+  (configurable), and on demand (⌘L).
+- Locking drops the Vault client, the token in memory and everything loaded from Vault; the token
+  stays in the Keychain. Unlock uses LocalAuthentication `deviceOwnerAuthentication` (Touch ID,
+  falling back to the Mac password), then re-checks the token with Vault.
+- Keychain presence check reads attributes only (no token read) while locked.
+- Verified: after launch the app showed the lock screen and the system unlock prompt
+  (`coreautha` running); no Vault requests before unlocking.
+- Tests: 72 executed, 0 failures, 1 skipped (env-gated live test).

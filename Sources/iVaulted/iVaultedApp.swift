@@ -24,6 +24,11 @@ struct iVaultedApp: App {
                     .keyboardShortcut("r")
                     .disabled(model.phase != .signedIn)
             }
+            CommandGroup(after: .appSettings) {
+                Button("Lock iVaulted") { model.lockNow() }
+                    .keyboardShortcut("l")
+                    .disabled(!model.canLock)
+            }
         }
     }
 }

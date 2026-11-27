@@ -6,8 +6,16 @@ struct RootView: View {
     @State private var editorRequest: EditorRequest?
 
     var body: some View {
+        if model.phase == .locked {
+            LockView()
+        } else {
+            mainView
+        }
+    }
+
+    private var mainView: some View {
         @Bindable var model = model
-        NavigationSplitView {
+        return NavigationSplitView {
             SidebarView()
                 .navigationSplitViewColumnWidth(min: 200, ideal: 240)
         } content: {
@@ -33,6 +41,9 @@ struct RootView: View {
         .sheet(isPresented: $model.showSignIn) {
             SignInView(initial: model.draftServer)
                 .interactiveDismissDisabled(model.phase != .signedIn)
+        }
+        .onChange(of: model.phase) { _, phase in
+            if phase != .signedIn { editorRequest = nil }
         }
         .alert("Something went wrong", isPresented: Binding(
             get: { model.errorMessage != nil },
